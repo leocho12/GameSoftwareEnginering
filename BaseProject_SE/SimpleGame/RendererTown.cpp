@@ -237,16 +237,18 @@ void Renderer::TownHud(const RpgGame &game)
     }
     Text(773, 295, primary, 17, .95f, .8f, .4f);
     Text(773, 326, secondary, 16);
+    Text(773, 348, "숫자키 또는 키패드 1~5로 선택", 14, .75f, .85f, .9f);
     if (game.IsRescueActor(npc.id))
-        Text(773, 348, "1: 호위 시작/재개 · 목적지: 아플리아", 14);
+        Text(773, 368, "1: 호위 시작/재개 · 목적지: 아플리아", 14);
     else
         Text(773,
-             348,
+             368,
              npc.role == NpcRole::Merchant ? "3: 단서 / 4: 식량 / 5: 식수 (각 은화 1)"
                                            : "3: 실종자 단서 문의 / 구조 보고",
              13);
-    Text(773, 378, "이 주민에게 들은 소식", 13, .9f, .8f, .5f);
-    float y = 405;
+    Text(773, 394, game.message, 13, .9f, .84f, .62f);
+    Text(773, 423, "이 주민에게 들은 소식", 13, .9f, .8f, .5f);
+    float y = 446;
     int lines = 0;
     for (auto k = npc.rumors.rbegin(); k != npc.rumors.rend() && lines < 2; ++k)
         for (const auto &r : game.rumors)
@@ -259,19 +261,19 @@ void Renderer::TownHud(const RpgGame &game)
     if (!lines)
         Text(773, y, "아직 전해 들은 소식이 없습니다.", 13);
     Text(773,
-         472,
+         494,
          "체력 " + std::to_string(int(npc.hp)) + " · 집중력 " + std::to_string(npc.ammo) +
              " · 신뢰 " + std::to_string(int(npc.trust * 100)),
          14);
     Text(773,
-         505,
+         522,
          npc.courier ? "상단 전령 · 마을을 걸어서 오가며 소식 전달"
                      : "현지 주민 · 가까운 상대와만 소식 교환",
          13);
-    Text(773, 535, "주민의 이름·생활 사건은 게임용 창작입니다.", 12);
+    Text(773, 550, "주민의 이름·생활 사건은 게임용 창작입니다.", 12);
     Text(773,
-         565,
+         579,
          game.QuestReady() ? "귀환 완료: 출발지 경비에게 3번 보고" : "L: 현재 의뢰와 귀환 안내",
          13);
-    Text(773, 607, "F 닫기 · H 회복약 지원 · J AI 정보", 15);
+    Text(773, 615, "F 닫기 · H 회복약 지원 · J AI 정보", 15);
 }

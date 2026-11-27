@@ -39,6 +39,8 @@ int CharacterKey(int key)
         return std::tolower('A' + key - GLFW_KEY_A);
     if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9)
         return '0' + key - GLFW_KEY_0;
+    if (key >= GLFW_KEY_KP_0 && key <= GLFW_KEY_KP_9)
+        return '0' + key - GLFW_KEY_KP_0;
     if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
         return 13;
     if (key == GLFW_KEY_SPACE)
@@ -189,6 +191,18 @@ void Key(GLFWwindow *, int key, int, int action, int)
             game.Reset(std::random_device{}());
         return;
     }
+
+    int dialogueChoice = 0;
+    if (key >= GLFW_KEY_1 && key <= GLFW_KEY_5)
+        dialogueChoice = key - GLFW_KEY_0;
+    else if (key >= GLFW_KEY_KP_1 && key <= GLFW_KEY_KP_5)
+        dialogueChoice = key - GLFW_KEY_KP_0;
+    if (game.talkingNpc >= 0 && dialogueChoice > 0)
+    {
+        game.NpcChoice(dialogueChoice);
+        return;
+    }
+
     if (character < 0 || character >= int(game.keys.size()))
         return;
 
@@ -196,11 +210,6 @@ void Key(GLFWwindow *, int key, int, int action, int)
     if (pressedKey == 'v' || pressedKey == 'm')
     {
         game.worldDebug = !game.worldDebug;
-        return;
-    }
-    if (game.talkingNpc >= 0 && pressedKey >= '1' && pressedKey <= '5')
-    {
-        game.NpcChoice(pressedKey - '0');
         return;
     }
     if (pressedKey == 'h' && game.talkingNpc >= 0)

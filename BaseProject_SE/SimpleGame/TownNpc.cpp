@@ -842,6 +842,16 @@ void RpgGame::NpcChoice(int choice)
             npc.trust = std::min(1.0f, npc.trust + .05f);
             Notify("구호 주민의 응급 처치: 체력 +25.");
         }
+        else if (choice == 1)
+            Notify(npc.name + ": 다친 곳이 없으니 치료는 필요하지 않아 보여요.");
+        else if (choice == 2)
+        {
+            const int nextVillage = npc.homeVillage == novel::VillageCount - 1
+                                        ? npc.homeVillage - 1
+                                        : npc.homeVillage + 1;
+            Notify("여기는 " + std::string(novel::Villages()[npc.homeVillage].name) +
+                   "예요. 교역로를 따라가면 " + novel::Villages()[nextVillage].name + "이 나와요.");
+        }
         else
             Notify("광장에서도 적의 추격에 주의하세요. 사냥터에는 사냥꾼이 있습니다.");
         break;
