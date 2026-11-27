@@ -47,7 +47,7 @@ class WorldResources
 
     struct Vertex
     {
-        float position[3], normal[3], color[3], uv[3];
+        float position[3], normal[3], color[4], uv[3];
     };
 
     struct Clip
@@ -137,7 +137,8 @@ class WorldResources
                 float previousTime = 0,
                 float blend = 1,
                 bool flatten = false,
-                const std::array<float, 3> *outfitColor = nullptr);
+                const std::array<float, 3> *outfitColor = nullptr,
+                float alpha = 1.0f);
     void Fit(Batch &batch,
              const std::string &name,
              float x,

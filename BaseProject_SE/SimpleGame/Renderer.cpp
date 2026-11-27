@@ -177,8 +177,15 @@ void Renderer::Ring(float x, float y, float z, float radius, float r, float g, f
     glEnd();
 }
 
-void Renderer::Sprite(
-    float x, float y, float z, int kind, int frame, GLuint texture, float aspect, bool mirror)
+void Renderer::Sprite(float x,
+                      float y,
+                      float z,
+                      int kind,
+                      int frame,
+                      GLuint texture,
+                      float aspect,
+                      bool mirror,
+                      float alpha)
 {
     bool generated = !texture;
     if (!texture)
@@ -192,6 +199,11 @@ void Renderer::Sprite(
     glDisable(GL_LIGHTING);
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, texture);
+    if (alpha < 1.0f)
+    {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
     glEnable(GL_ALPHA_TEST);
     glAlphaFunc(GL_GREATER, shadowPass ? .35f : .01f);
     float h = 1.8f, w = h * aspect;
@@ -201,7 +213,7 @@ void Renderer::Sprite(
         w = 1.5f;
     }
     float rx = .745f * w * .5f, rz = -.667f * w * .5f;
-    glColor4f(1, 1, 1, 1);
+    glColor4f(1, 1, 1, alpha);
     glBegin(GL_QUADS);
     glTexCoord2f(mirror ? 1.0f : 0.0f, generated ? .96f : 1);
     glVertex3f(x - rx, y + .025f, z - rz);
@@ -213,6 +225,8 @@ void Renderer::Sprite(
     glVertex3f(x - rx, y + h, z - rz);
     glEnd();
     glDisable(GL_ALPHA_TEST);
+    if (alpha < 1.0f)
+        glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
 }
 
@@ -405,9 +419,18 @@ void Renderer::Actors(const RpgGame &game)
     if (hasMeshes)
     {
         if (!shadowPass)
+        {
             effects.Lit(model, game.time, 8);
+            if (game.keys['c'])
+            {
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            }
+        }
         resources.Actors(game, view);
         glUseProgram(0);
+        if (!shadowPass && game.keys['c'])
+            glDisable(GL_BLEND);
         if (shadowPass)
             return;
     }
@@ -474,7 +497,8 @@ void Renderer::Actors(const RpgGame &game)
                    moving ? int(game.time * 8) % 8 : 0,
                    0,
                    .8f,
-                   mirror);
+                   mirror,
+                   index == -1 && game.keys['c'] ? .42f : 1.0f);
         if (!shadowPass)
         {
             Ring(point.x,
@@ -511,17 +535,18 @@ void Renderer::Actors(const RpgGame &game)
         auto p = drop.position;
         if (!visible(p.x, p.z))
             continue;
-        if (!hasMeshes)
+        const float size = drop.clue ? .52f : .22f;
+        if (!drop.clue || !hasMeshes)
             Cube(p.x,
-                 .22f,
+                 drop.clue ? .27f : .22f,
                  p.z,
-                 .22f,
-                 .30f,
-                 .22f,
-                 drop.potion ? .25f : .9f,
-                 drop.potion ? .9f : .65f,
-                 .3f);
-        Ring(p.x, .04f, p.z, .3f, .8f, .8f, .3f);
+                 size,
+                 drop.clue ? .5f : .30f,
+                 size,
+                 drop.clue ? .82f : drop.potion ? .25f : .9f,
+                 drop.clue ? .61f : drop.potion ? .9f : .65f,
+                 drop.clue ? .24f : .3f);
+        Ring(p.x, .04f, p.z, drop.clue ? .5f : .3f, .95f, .8f, .3f);
     }
     glDepthMask(GL_FALSE);
     Ring(game.aim.x, .04f, game.aim.z, .22f, 1, .8f, .3f);
@@ -571,9 +596,55 @@ void Renderer::Minimap(const RpgGame &game)
     Panel(MinimapX, MinimapY, MinimapWidth, MinimapHeight, .035f, .065f, .08f, .97f);
     Panel(left, top, right - left, bottom - top, .10f, .16f, .16f);
     const auto &villages = novel::Villages();
+    for (int route = 0; route < novel::CorridorCount; ++route)
+    {
+        float x0 = mapX(villages[route].x), y0 = mapY(villages[route].z);
+        float x1 = mapX(villages[route + 1].x), y1 = mapY(villages[route + 1].z);
+        const float dx = x1 - x0, dy = y1 - y0;
+        float start = 0, end = 1;
+        const auto clip = [&](float p, float q)
+        {
+            if (std::abs(p) < .0001f)
+                return q >= 0;
+            const float t = q / p;
+            if (p < 0)
+            {
+                if (t > end)
+                    return false;
+                start = std::max(start, t);
+            }
+            else
+            {
+                if (t < start)
+                    return false;
+                end = std::min(end, t);
+            }
+            return true;
+        };
+        constexpr float RoadHalfWidth = 2.0f;
+        if (!clip(-dx, x0 - left - RoadHalfWidth) ||
+            !clip(dx, right - RoadHalfWidth - x0) ||
+            !clip(-dy, y0 - top - RoadHalfWidth) ||
+            !clip(dy, bottom - RoadHalfWidth - y0) || start > end)
+            continue;
+        x1 = x0 + end * dx;
+        y1 = y0 + end * dy;
+        x0 += start * dx;
+        y0 += start * dy;
+        const float clippedDx = x1 - x0, clippedDy = y1 - y0;
+        const float length = std::max(.001f, std::hypot(clippedDx, clippedDy));
+        const float nx = -clippedDy / length * RoadHalfWidth;
+        const float ny = clippedDx / length * RoadHalfWidth;
+        glColor3f(.44f, .37f, .26f);
+        glBegin(GL_QUADS);
+        glVertex2f(x0 + nx, y0 + ny);
+        glVertex2f(x1 + nx, y1 + ny);
+        glVertex2f(x1 - nx, y1 - ny);
+        glVertex2f(x0 - nx, y0 - ny);
+        glEnd();
+    }
     for (const auto &v : villages)
         rect(mapX(v.x - 11), mapY(v.z - 11), mapX(v.x + 11), mapY(v.z + 11), .2f, .29f, .25f);
-    rect(mapX(-8), mapY(1), mapX(villages.back().x + 11), mapY(5), .44f, .38f, .27f);
     for (const auto &n : game.npcs)
         if (n.hp > 0)
             marker(n.position.x, n.position.z, 2, .32f, .85f, .63f);
@@ -581,7 +652,12 @@ void Renderer::Minimap(const RpgGame &game)
         if (e.hp > 0)
             marker(e.position.x, e.position.z, 2, .95f, .36f, .29f);
     marker(game.player.x, game.player.z, 3.5f, 1, .86f, .42f);
-    Text(left, MinimapY + 7, "미니맵", 14);
+    const int currentVillage = novel::VillageAt(game.player.x, game.player.z);
+    const std::string regionName =
+        currentVillage >= 0
+            ? villages[currentVillage].name
+            : std::string(villages[novel::RouteAt(game.player.x, game.player.z)].name) + " 교역로";
+    Text(left, MinimapY + 7, "미니맵 · " + regionName, 12);
     Text(left, bottom + 5, "나", 11, 1, .86f, .42f);
     Text(left + 30, bottom + 5, "주민", 11, .32f, .85f, .63f);
     Text(left + 75, bottom + 5, "마수", 11, .95f, .36f, .29f);
@@ -662,7 +738,7 @@ void Renderer::Hud(const RpgGame &game)
     Panel(0, 704, 1280, 96, .035f, .065f, .08f, .96f);
     Text(24,
          716,
-         "WASD 이동 · 조준/좌클릭 공격 · G 달리기 · C 은신 · E 조사/호위/줍기 · F 대화 · L 일지",
+         "WASD 이동 · 조준/좌클릭 공격 · Shift 달리기 · C 은신 · E 조사/호위/줍기 · F 대화 · L 일지",
          14);
     Text(24, 744, "Q 회복약 · B 식량 · T 식수 · R 마을 휴식 · I 보급품 · Esc 정지", 14);
     Text(24,

@@ -13,8 +13,7 @@ float Distance(WorldPoint a, WorldPoint b)
 
 int RpgGame::RegionAt(WorldPoint position) const
 {
-    return std::clamp(
-        int(std::floor((position.x - 3) / novel::VillageSpacing)), 0, novel::CorridorCount - 1);
+    return novel::RouteAt(position.x, position.z);
 }
 
 int RpgGame::CurrentAlert() const
@@ -64,6 +63,7 @@ void RpgGame::InitializeExpedition()
 {
     expeditionState = expedition::State{};
     rescueSite = {};
+    clueSite = {};
     noises.clear();
     footstepTimer = 0;
     // This is an existing resident, moved once by the new expedition's starting event.
@@ -79,7 +79,8 @@ void RpgGame::InitializeExpedition()
         expeditionState.rescue.stage = expedition::RescueStage::Failed;
         return;
     }
-    WorldPoint site{(novel::Villages()[1].x + novel::Villages()[2].x) * .5f, 8};
+    WorldPoint site{};
+    novel::RoutePoint(1, .5f, 8, site.x, site.z);
     bool placed = false;
     for (int radius = 0; radius <= 8 && !placed; ++radius)
         for (int dx = -radius; dx <= radius && !placed; ++dx)
@@ -97,7 +98,26 @@ void RpgGame::InitializeExpedition()
         expeditionState.rescue.stage = expedition::RescueStage::Failed;
         return;
     }
+
+    WorldPoint clue{};
+    novel::RoutePoint(1, .28f, 5, clue.x, clue.z);
+    bool cluePlaced = false;
+    for (int radius = 0; radius <= 4 && !cluePlaced; ++radius)
+        for (int dx = -radius; dx <= radius && !cluePlaced; ++dx)
+            for (int dz = -radius; dz <= radius && !cluePlaced; ++dz)
+            {
+                WorldPoint candidate{clue.x + dx, clue.z + dz};
+                if (Fits(candidate) && !TownNpc::InTown(candidate.x, candidate.z))
+                {
+                    clueSite = candidate;
+                    cluePlaced = true;
+                }
+            }
+    if (!cluePlaced)
+        clueSite = clue;
+
     expeditionState.rescue.actorId = missing->id;
+    drops.push_back({clueSite, false, true});
     missing->position = {rescueSite.x, rescueSite.z};
     missing->hp = 35;
     missing->action = NpcAction::Rest;

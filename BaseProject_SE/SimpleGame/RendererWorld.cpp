@@ -44,7 +44,7 @@ void Renderer::StoryHud(const RpgGame &game)
     Text(148, 331, game.StoryStatus(), 16, .95f, .83f, .55f);
     Text(148, 366, game.StoryNextStep(), 13);
     Text(148, 410, "F 대화 → 3: 단서/보고 · 카디낙 동쪽 길가에서 E: 현장 조사", 15);
-    Text(148, 446, "허기·갈증·피로는 실시간 진행. G 달리기 / C 은신 / R 마을 휴식", 15);
+    Text(148, 446, "허기·갈증·피로는 실시간 진행. Shift 달리기 / C 은신 / R 마을 휴식", 15);
     Text(148,
          494,
          "5개 정착지의 연결·거리·의뢰·주민은 게임용 각색이며 원작 공식 지도가 아닙니다.",

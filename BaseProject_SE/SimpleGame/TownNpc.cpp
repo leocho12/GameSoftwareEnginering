@@ -40,9 +40,11 @@ bool TownNpc::InTown(float x, float z)
 
 const std::vector<NpcBuilding> &TownNpc::Buildings()
 {
-    static const std::vector<NpcBuilding> buildings = []
+    static std::vector<NpcBuilding> buildings;
+    static std::uint32_t cachedLayout = ~std::uint32_t(0);
+    if (cachedLayout != novel::LayoutVersion())
     {
-        std::vector<NpcBuilding> result;
+        buildings.clear();
         const NpcBuilding local[] = {{-4, -4, 4, 3, "연금술 상점"},
                                      {4, -4, 4, 3, "치유소"},
                                      {11, -4, 3, 3, "경비 초소"},
@@ -53,10 +55,11 @@ const std::vector<NpcBuilding> &TownNpc::Buildings()
             for (auto building : local)
             {
                 building.x += v.x - 3;
-                result.push_back(building);
+                building.z += v.z - 3;
+                buildings.push_back(building);
             }
-        return result;
-    }();
+        cachedLayout = novel::LayoutVersion();
+    }
     return buildings;
 }
 
@@ -144,7 +147,7 @@ void RpgGame::InitializeTown()
         npc.medicalSupplies = npc.role == NpcRole::Medic ? 5 : 0;
         npc.rationStock = npc.role == NpcRole::Merchant ? 6 : 0;
         npc.waterStock = npc.role == NpcRole::Merchant ? 8 : 0;
-        npc.home = npc.position = {profile.x + settlement.x - 3, profile.z};
+        npc.home = npc.position = {profile.x + settlement.x - 3, profile.z + settlement.z - 3};
         // Spawn on a verified walkable point near the requested workplace.
         for (int d = 0; d < 5 && !Fits(Point(npc.position)); ++d)
             npc.position.x += 1;
@@ -522,7 +525,10 @@ void RpgGame::UpdateTown(float dt)
                 break;
             }
             case NpcAction::Retreat:
-                MoveNpc(npc, {novel::Villages()[npc.homeVillage].x, 3}, dt);
+                MoveNpc(npc,
+                        {novel::Villages()[npc.homeVillage].x,
+                         novel::Villages()[npc.homeVillage].z},
+                        dt);
                 break;
             case NpcAction::Rest:
                 if (Distance(npc.position, npc.routineGoal) > 1)
@@ -892,8 +898,10 @@ void RpgGame::NpcChoice(int choice)
         {
             npc.mind.commandStatus = npc.hp < 35 ? "accepted_with_modification" : "accepted";
             npc.mind.commandUntil = time + 20;
-            npc.home = npc.hp < 35 ? DollPoint{novel::Villages()[npc.homeVillage].x, 3}
-                                   : DollPoint{player.x, player.z};
+            npc.home = npc.hp < 35
+                           ? DollPoint{novel::Villages()[npc.homeVillage].x,
+                                       novel::Villages()[npc.homeVillage].z}
+                           : DollPoint{player.x, player.z};
             npc.path.clear();
             npc.routineKey = -1;
             npc.decisionTimer = 0;

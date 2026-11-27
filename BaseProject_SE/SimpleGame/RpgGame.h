@@ -56,6 +56,7 @@ struct RpgDrop
 {
     WorldPoint position;
     bool potion = false;
+    bool clue = false;
 };
 
 struct RpgShot
@@ -111,6 +112,7 @@ class RpgGame
     std::string QuestHint() const;
     expedition::State expeditionState;
     WorldPoint rescueSite;
+    WorldPoint clueSite;
     int CurrentAlert() const;
     bool IsRescueActor(int id) const;
     void ToggleRest();

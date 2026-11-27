@@ -119,9 +119,11 @@ void RpgGame::Reset(uint32_t newSeed)
 {
     dollTraining.Stop();
     seed = newSeed;
+    novel::ConfigureVillages(seed);
     random.seed(seed);
-    player = {3, 3};
-    aim = {4, 3};
+    const auto &startingVillage = novel::Villages().front();
+    player = {startingVillage.x, startingVillage.z};
+    aim = {startingVillage.x + 1, startingVillage.z};
     hp = 100;
     playerMoveSpeed = novel::PlayerSpeed;
     potions = 3;
@@ -141,7 +143,7 @@ void RpgGame::Reset(uint32_t newSeed)
     InitializeWorld();
     InitializeBandits();
     InitializeExpedition();
-    drops.push_back({{4, 3}, true});
+    drops.push_back({{player.x + 1, player.z}, true});
     Notify("실종 사냥꾼: 출발지 경비에게 F → 3으로 단서를 문의하세요. L: 일지");
 }
 
@@ -283,7 +285,9 @@ void RpgGame::Pickup()
                                    if (Distance(d.position, player) > 1.5f ||
                                        !LineOfSight(player, d.position))
                                        return false;
-                                   if (d.potion)
+                                   if (d.clue)
+                                       LearnRescueClue(2);
+                                   else if (d.potion)
                                        ++potions;
                                    else
                                    {

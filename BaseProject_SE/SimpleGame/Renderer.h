@@ -64,7 +64,8 @@ class Renderer
                 int frame,
                 GLuint texture = 0,
                 float aspect = .8f,
-                bool mirror = false);
+                bool mirror = false,
+                float alpha = 1.0f);
     void Cube(float x, float y, float z, float sx, float sy, float sz, float r, float g, float b);
     void Line(float ax,
               float ay,

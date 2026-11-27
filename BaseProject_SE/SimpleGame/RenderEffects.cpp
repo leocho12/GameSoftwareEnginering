@@ -280,7 +280,7 @@ void main(){
  vec3 lit = base * (vec3(0.70, 0.74, 0.82) +
                     vec3(0.50, 0.44, 0.34) * nd * mix(0.35, 1.0, shadow));
  float haze=smoothstep(30.0,67.0,distanceEye)*0.40;
- gl_FragColor = vec4(mix(lit, vec3(0.66, 0.76, 0.88), haze), 1.0);
+ gl_FragColor = vec4(mix(lit, vec3(0.66, 0.76, 0.88), haze), tint.a);
 })GLSL";
 const char *fireVs = R"GLSL(#version 130
 out vec2 uv;

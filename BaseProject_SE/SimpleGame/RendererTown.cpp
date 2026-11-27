@@ -8,16 +8,27 @@ void Renderer::TownBuildings(const RpgGame &game)
     if (!shadowPass)
     {
         effects.Material(2);
-        float first = novel::Villages().front().x, last = novel::Villages().back().x;
-        float left = std::max(first - 11, game.player.x - ViewRadius() - 2.0f);
-        float right = std::min(last + 11, game.player.x + ViewRadius() + 2.0f);
-        if (right > left)
-            Cube((left + right) * .5f, .012f, 3, right - left, .018f, 4, .57f, .46f, .29f);
+        for (int route = 0; route < novel::CorridorCount; ++route)
+        {
+            const auto &a = novel::Villages()[route];
+            const auto &b = novel::Villages()[route + 1];
+            const float dx = b.x - a.x, dz = b.z - a.z;
+            const float length = std::max(.001f, std::hypot(dx, dz));
+            const float nx = -dz / length * 2.3f, nz = dx / length * 2.3f;
+            glNormal3f(0, 1, 0);
+            glColor3f(.57f, .46f, .29f);
+            glBegin(GL_QUADS);
+            glVertex3f(a.x + nx, .012f, a.z + nz);
+            glVertex3f(b.x + nx, .012f, b.z + nz);
+            glVertex3f(b.x - nx, .012f, b.z - nz);
+            glVertex3f(a.x - nx, .012f, a.z - nz);
+            glEnd();
+        }
         for (const auto &v : novel::Villages())
-            if (std::abs(v.x - game.player.x) < ViewRadius() + 12)
+            if (std::hypot(v.x - game.player.x, v.z - game.player.z) < ViewRadius() + 12)
             {
-                Cube(v.x, .014f, 3, 2, .018f, 24, .57f, .46f, .29f);
-                Cube(v.x, .016f, 3, 6, .018f, 6, .63f, .54f, .36f);
+                Cube(v.x, .014f, v.z, 2, .018f, 2, .57f, .46f, .29f);
+                Cube(v.x, .016f, v.z, 6, .018f, 6, .63f, .54f, .36f);
             }
     }
     for (const auto &building : TownNpc::Buildings())
@@ -120,13 +131,27 @@ void Renderer::TownHud(const RpgGame &game)
                  .65f);
         }
     }
-    WorldPoint trail{novel::Villages()[1].x + 20, 3};
-    if (std::hypot(trail.x - game.player.x, trail.z - game.player.z) < 12 &&
-        game.LineOfSight(game.player, trail))
+    const auto clue = std::find_if(game.drops.begin(),
+                                   game.drops.end(),
+                                   [](const RpgDrop &drop)
+                                   {
+                                       return drop.clue;
+                                   });
+    if (clue != game.drops.end() &&
+        std::hypot(clue->position.x - game.player.x, clue->position.z - game.player.z) < 12 &&
+        game.LineOfSight(game.player, clue->position))
     {
         GLdouble x, y, z;
-        if (gluProject(trail.x, .6, trail.z, model, projection, viewport, &x, &y, &z) && z >= 0 &&
-            z <= 1)
+        if (gluProject(clue->position.x,
+                       .6,
+                       clue->position.z,
+                       model,
+                       projection,
+                       viewport,
+                       &x,
+                       &y,
+                       &z) &&
+            z >= 0 && z <= 1)
             Text(float(x) * 1280 / width - 50,
                  800 - float(y) * 800 / height,
                  "흩어진 짐 · 가까이에서 E 조사",

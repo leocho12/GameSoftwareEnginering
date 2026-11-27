@@ -36,11 +36,14 @@ void RpgGame::InitializeBandits()
     banditDecisions = banditPathReplans = 0;
     for (int route = 0; route < novel::CorridorCount; ++route)
     {
-        float left = novel::Villages()[route].x + 14;
         for (int group = 0; group < groupsPerCorridor; ++group)
         {
             auto &g = banditGroups[route * groupsPerCorridor + group];
-            g.camp = {left + 5 + (group % 5) * 8.0f, 3 + (group < 5 ? -12.0f : 12.0f)};
+            novel::RoutePoint(route,
+                              (group + .5f) / groupsPerCorridor,
+                              group < 5 ? -12.0f : 12.0f,
+                              g.camp.x,
+                              g.camp.z);
             g.waypoint = g.camp;
         }
         for (int member = 0; member < novel::MonstersPerCorridor; ++member)
@@ -68,15 +71,17 @@ bool RpgGame::RespawnMonster(RpgEnemy &enemy, bool initial)
         return false;
     }
     const int route = enemy.band / 10;
-    const float left = novel::Villages()[route].x + 13;
-    const float right = novel::Villages()[route + 1].x - 13;
     const WorldPoint death = enemy.position;
     for (int attempt = 0; attempt < 256; ++attempt)
     {
-        WorldPoint point{left + float(random() % 10001) / 10000 * (right - left),
-                         3 + float(int(random() % 4301) - 2150) / 100};
+        WorldPoint point{};
+        const float progress = .08f + float(random() % 8401) / 10000;
+        const float side = (random() % 2 ? 1.0f : -1.0f) *
+                           (5.0f + float(random() % 1801) / 100.0f);
+        novel::RoutePoint(route, progress, side, point.x, point.z);
         // Keep the main road usable and avoid visible pop-in after a kill.
-        if (std::abs(point.z - 3) < 4 || !Fits(point) || TownNpc::InTown(point.x, point.z) ||
+        if (novel::OnRoad(point.x, point.z) || !Fits(point) ||
+            TownNpc::InTown(point.x, point.z) ||
             (!initial && (Distance(point, death) < 8 || Distance(point, player) < 10)))
             continue;
         bool occupied = false;

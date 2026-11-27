@@ -113,7 +113,7 @@ bool WorldResources::Load(const std::filesystem::path &path)
 {
     Shutdown();
     static_assert(sizeof(SourceVertex) == 72, "Resource vertex format changed");
-    static_assert(sizeof(Vertex) == 48, "GPU vertex format changed");
+    static_assert(sizeof(Vertex) == 52, "GPU vertex format changed");
     try
     {
         std::ifstream in(path, std::ios::binary);
@@ -369,7 +369,8 @@ void WorldResources::Append(Batch &batch,
                             float previousTime,
                             float blend,
                             bool flatten,
-                            const std::array<float, 3> *outfitColor)
+                            const std::array<float, 3> *outfitColor,
+                            float alpha)
 {
     auto found = assets.find(name);
     if (found == assets.end() || found->second.vertices.empty())
@@ -405,6 +406,7 @@ void WorldResources::Append(Batch &batch,
             vertex.normal[1] = 1;
         }
         std::copy_n(source.color, 3, vertex.color);
+        vertex.color[3] = alpha;
         if (outfitColor && source.uv[2] == 0.0f)
         {
             const float shade = ClothingShade(source.color);
@@ -494,7 +496,7 @@ void WorldResources::Draw(const Batch &batch)
     glVertexPointer(
         3, GL_FLOAT, sizeof(Vertex), reinterpret_cast<void *>(offsetof(Vertex, position)));
     glNormalPointer(GL_FLOAT, sizeof(Vertex), reinterpret_cast<void *>(offsetof(Vertex, normal)));
-    glColorPointer(3, GL_FLOAT, sizeof(Vertex), reinterpret_cast<void *>(offsetof(Vertex, color)));
+    glColorPointer(4, GL_FLOAT, sizeof(Vertex), reinterpret_cast<void *>(offsetof(Vertex, color)));
     glTexCoordPointer(3, GL_FLOAT, sizeof(Vertex), reinterpret_cast<void *>(offsetof(Vertex, uv)));
     glDrawElements(GL_TRIANGLES, GLsizei(batch.indexCount), GL_UNSIGNED_INT, nullptr);
     ++drawCalls;
@@ -727,7 +729,8 @@ void WorldResources::AddActor(const RpgGame &game,
            state.previousTime,
            std::clamp((game.time - state.changedAt) / .16f, 0.0f, 1.0f),
            false,
-           outfitColor);
+           outfitColor,
+           id == -1 && game.keys['c'] ? .42f : 1.0f);
 }
 
 void WorldResources::BuildActors(const RpgGame &game, const ActorView &view)
@@ -809,6 +812,27 @@ void WorldResources::BuildActors(const RpgGame &game, const ActorView &view)
     }
     for (const auto &drop : game.drops)
         if (visible(drop.position.x, drop.position.z))
+        {
+            if (drop.clue)
+            {
+                Append(actors,
+                       "Supply_Crate",
+                       drop.position.x - .35f,
+                       .02f,
+                       drop.position.z,
+                       .48f,
+                       .48f,
+                       .48f);
+                Append(actors,
+                       "Sack",
+                       drop.position.x + .42f,
+                       .02f,
+                       drop.position.z + .12f,
+                       .58f,
+                       .58f,
+                       .58f);
+                continue;
+            }
             Append(actors,
                    drop.potion ? "Bucket" : "Sack",
                    drop.position.x,
@@ -817,6 +841,7 @@ void WorldResources::BuildActors(const RpgGame &game, const ActorView &view)
                    .3f,
                    .3f,
                    .3f);
+        }
     auto uploadStarted = std::chrono::steady_clock::now();
     actorAssemblyMs = Milliseconds(started) - skinEvaluationMs;
     Upload(actors, true);

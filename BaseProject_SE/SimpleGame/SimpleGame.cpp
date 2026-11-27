@@ -158,6 +158,11 @@ void ToggleFullscreen()
 
 void Key(GLFWwindow *, int key, int, int action, int)
 {
+    if (key == GLFW_KEY_LEFT_SHIFT || key == GLFW_KEY_RIGHT_SHIFT)
+    {
+        game.keys['g'] = action != GLFW_RELEASE;
+        return;
+    }
     if (action == GLFW_REPEAT)
         return;
 

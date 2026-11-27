@@ -89,11 +89,8 @@ void RpgGame::TravelNpc(TownNpc &npc, float dt)
         npc.pathTimer = 0;
     }
     const auto &destination = novel::Villages()[npc.destinationVillage];
-    // First reach the clear road, then travel along it. No simulated teleporting.
-    WorldPoint goal{destination.x, destination.z};
-    if (std::abs(npc.position.z - 3) > .3f)
-        goal = {npc.position.x, 3};
-    MoveNpc(npc, goal, dt);
+    // The road bends with the seeded village layout; path toward the real destination.
+    MoveNpc(npc, {destination.x, destination.z}, dt);
     if (Distance(npc.position, {destination.x, destination.z}) < .45f)
     {
         npc.routineKey = -1;
@@ -112,7 +109,7 @@ void RpgGame::AddLocalRumor(WorldPoint origin, const std::string &text, int sent
 {
     int village = novel::VillageAt(origin.x, origin.z);
     if (village < 0)
-        village = std::clamp(int(std::round((origin.x - 3) / novel::VillageSpacing)), 0, 4);
+        village = novel::RouteAt(origin.x, origin.z);
     // Bound repeated incidents and retained knowledge during long play sessions.
     for (const auto &r : rumors)
         if (r.originVillage == village && r.text == text && time - r.createdAt < 20)
@@ -296,15 +293,21 @@ bool RpgGame::WorldRescue()
 {
     if (paused || hp <= 0 || talkingNpc >= 0 || inventory || storyJournalOpen)
         return false;
-    if (BeginEscort())
-        return true;
-    WorldPoint trail{novel::Villages()[1].x + 20, 3};
-    if (std::hypot(player.x - trail.x, player.z - trail.z) <= 3 && LineOfSight(player, trail))
+    if (!expeditionState.rescue.clues[2] &&
+        std::hypot(player.x - clueSite.x, player.z - clueSite.z) <= 2.4f &&
+        LineOfSight(player, clueSite))
     {
         LearnRescueClue(2);
+        drops.erase(std::remove_if(drops.begin(),
+                                   drops.end(),
+                                   [](const RpgDrop &drop)
+                                   {
+                                       return drop.clue;
+                                   }),
+                    drops.end());
         return true;
     }
-    return false;
+    return BeginEscort();
 }
 
 void RpgGame::FastForwardWorld()
