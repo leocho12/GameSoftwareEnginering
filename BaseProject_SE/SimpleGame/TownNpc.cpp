@@ -122,18 +122,21 @@ void RpgGame::InitializeTown()
         {"크로", NpcRole::Bully, 6, 13},     {"로웰", NpcRole::Swindler, -5, 5},
         {"실비", NpcRole::Swindler, 8, 6},   {"니아", NpcRole::Helper, 3, 6},
         {"로제", NpcRole::Helper, 6, 7},     {"베른", NpcRole::Helper, -5, 7}};
+    constexpr int SelectedProfiles[novel::ResidentsPerVillage] = {0, 1, 3, 8, 11,
+                                                                  5, 13, 15, 17, 19};
     for (int slot = 0; slot < novel::VillageCount * novel::ResidentsPerVillage; ++slot)
     {
         const int i = slot % novel::ResidentsPerVillage;
         const int village = slot / novel::ResidentsPerVillage;
+        const auto &profile = profiles[SelectedProfiles[i]];
         const auto &settlement = novel::Villages()[village];
         TownNpc npc;
         npc.id = slot;
         npc.homeVillage = village;
-        npc.courier = i == 1 || i == 2;
         npc.travelWait = 5 + i * 4;
-        npc.name = profiles[i].name + std::string(" ") + std::to_string(village + 1);
-        npc.role = profiles[i].role;
+        npc.name = profile.name + std::string(" ") + std::to_string(village + 1);
+        npc.role = profile.role;
+        npc.courier = npc.role == NpcRole::Merchant && i < 2;
         npc.silver = npc.role == NpcRole::Merchant                               ? 20
                      : npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully ? 2
                                                                                  : 8;
@@ -141,7 +144,7 @@ void RpgGame::InitializeTown()
         npc.medicalSupplies = npc.role == NpcRole::Medic ? 5 : 0;
         npc.rationStock = npc.role == NpcRole::Merchant ? 6 : 0;
         npc.waterStock = npc.role == NpcRole::Merchant ? 8 : 0;
-        npc.home = npc.position = {profiles[i].x + settlement.x - 3, profiles[i].z};
+        npc.home = npc.position = {profile.x + settlement.x - 3, profile.z};
         // Spawn on a verified walkable point near the requested workplace.
         for (int d = 0; d < 5 && !Fits(Point(npc.position)); ++d)
             npc.position.x += 1;

@@ -6,9 +6,9 @@
 namespace novel
 {
 constexpr int VillageCount = 5;
-constexpr int ResidentsPerVillage = 20;
+constexpr int ResidentsPerVillage = 10;
 constexpr int CorridorCount = VillageCount - 1;
-constexpr int MonstersPerCorridor = 50;
+constexpr int MonstersPerCorridor = 25;
 constexpr float PlayerSpeed = 3.6f;
 constexpr float VillageSpacing = PlayerSpeed * 20.0f;
 

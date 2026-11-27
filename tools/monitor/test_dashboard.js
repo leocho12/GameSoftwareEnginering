@@ -93,16 +93,16 @@ context.render(data);
 assert.match(elements.get("connection").textContent, /수신 중단/);
 console.log("Dashboard: village summaries, compatibility, filters, remote detail, popup, stale state passed.");
 
-data.villages=Array.from({length:5},(_,i)=>({...village,id:"v"+i,name:"마을"+i,npcs_registered:20,population:20,
- atmosphere:{label:"평온",morale:75,safety:100,prosperity:60,trust:50,calm:12,anxious:4,frightened:0,hopeful:4},
- mood_history:[{time_s:1,morale:75,safety:100,population:20}]}));
-data.corridors=Array.from({length:4},(_,i)=>({from:"마을"+i,to:"마을"+(i+1),mobs_alive:50,mob_slots:50,nominal_player_seconds:20}));
+data.villages=Array.from({length:5},(_,i)=>({...village,id:"v"+i,name:"마을"+i,npcs_registered:10,population:10,
+ atmosphere:{label:"평온",morale:75,safety:100,prosperity:60,trust:50,calm:6,anxious:2,frightened:0,hopeful:2},
+ mood_history:[{time_s:1,morale:75,safety:100,population:10}]}));
+data.corridors=Array.from({length:4},(_,i)=>({from:"마을"+i,to:"마을"+(i+1),mobs_alive:25,mob_slots:25,nominal_player_seconds:20}));
 data.profiling={rumor_contact_transfers_total:12,courier_physical_arrivals_total:3,monster_respawns_total:5};
-data.counts={...data.counts,npcs_total:100,mobs_alive:200,mob_slots:200};
+data.counts={...data.counts,npcs_total:50,mobs_alive:100,mob_slots:100};
 context.render(data);
 assert.equal(elements.get("villages").children.length,5);
 assert.match(text(elements.get("villages")),/경제 60/);
 assert.match(text(elements.get("villages")),/최근 사기 추이/);
-assert.match(elements.get("patrol-objective").textContent,/50\/50마리/);
+assert.match(elements.get("patrol-objective").textContent,/25\/25마리/);
 assert.match(elements.get("meta").textContent,/전령 도착 3회/);
 console.log("Novel world dashboard: 5 villages, mood metrics/history, 4 corridors and transport counters passed.");

@@ -27,7 +27,7 @@ int main()
 {
     RpgGame game;
     game.Reset(42);
-    assert(game.enemies.size() == 200 && game.banditGroups.size() == 40);
+    assert(game.enemies.size() == 100 && game.banditGroups.size() == 40);
     for (int corridor = 0; corridor < 4; ++corridor)
     {
         int count = 0;
@@ -37,7 +37,7 @@ int main()
                 ++count;
                 assert(enemy.hp > 0 && game.Fits(enemy.position));
             }
-        assert(count == 50);
+        assert(count == 25);
     }
     Isolate(game);
     game.enemies.push_back({{3.5f, 3}, 40, 40});

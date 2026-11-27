@@ -19,8 +19,8 @@ int main()
     for (unsigned seed = 0; seed < 8; ++seed)
     {
         game.Reset(seed);
-        assert(game.npcs.size() == 100);
-        assert(game.enemies.size() == 200);
+        assert(game.npcs.size() == 50);
+        assert(game.enemies.size() == 100);
         assert(!game.world.Ready() && game.worldBodies.empty());
         assert(game.fires.size() == 5);
         for (int v = 0; v < 5; ++v)
@@ -38,7 +38,7 @@ int main()
                     for (const auto &k : n.rumors)
                         assert(k.rumor == v);
                 }
-            assert(count == 20);
+            assert(count == 10);
         }
         for (int route = 0; route < 4; ++route)
         {
@@ -53,7 +53,7 @@ int main()
                         assert(!TownNpc::InTown(enemy.position.x, enemy.position.z));
                     }
                 }
-            assert(count == 50);
+            assert(count == 25);
             float distance = novel::Villages()[route + 1].x - novel::Villages()[route].x;
             assert(std::abs(distance / novel::PlayerSpeed - 20) < .001f);
         }

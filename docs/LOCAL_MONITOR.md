@@ -12,8 +12,8 @@ HTML 파일을 직접 더블클릭하는 방식이 아니다. 게임 실행 파�
 
 ## 표시 내용
 
-- 마을5개, 등록 주민100명, 마수200개 슬롯과 살아 있음/재생성 대기 구분.
-- 교역로4개 각각의 몹 수·목표 슬롯50·광장 간 거리·명목상20초.
+- 마을5개, 등록 주민50명, 마수100개 슬롯과 살아 있음/재생성 대기 구분.
+- 교역로4개 각각의 몹 수·목표 슬롯25·광장 간 거리·명목상20초.
 - 마을별 등록/현장/외출/방문 주민·부상·전투 불능·적대·진입 몹·지갑 총액.
 - 안전·사기·경제·신뢰의0~100 통계, 평온·불안·공포·희망 인원, 최근120초 표본과 최근20개 사기 추이 표시.
 - 해당 마을에 **실제로 있는 주민이 알고 있는** 소문·발원지·보유자.
@@ -21,7 +21,7 @@ HTML 파일을 직접 더블클릭하는 방식이 아니다. 게임 실행 파�
 - 의뢰·거래·약탈·도난품 반환, 소문 대면 전달 수·실제 전령 도착 수·마수 재생성 수.
 - 이름·직업·행동 검색, 소속 마을 필터, 행 선택 JSON 상세, 수신 JSON 다운로드.
 
-등록 마을과 현재 마을은 다르다. 마을 필터는 소속 기준이다. 현장 인구는 방문객을 포함하고 여행 중·전투 불능 주민을 제외한다. 등록20명이어도 현장 숫자는 변한다. 개발용 전체 상태는 플레이어가 자동으로 알게 된 사실이 아니다.
+등록 마을과 현재 마을은 다르다. 마을 필터는 소속 기준이다. 현장 인구는 방문객을 포함하고 여행 중·전투 불능 주민을 제외한다. 등록10명이어도 현장 숫자는 변한다. 개발용 전체 상태는 플레이어가 자동으로 알게 된 사실이 아니다.
 
 ## JSON 계약
 
@@ -31,7 +31,7 @@ HTML 파일을 직접 더블클릭하는 방식이 아니다. 게임 실행 파�
 - 운송 호환 schema_version=1, 세계 데이터 확장 world_schema_version=2, type=snapshot.
 - game/counts/villages/npcs/corridors/objective/story/economy/profiling.
 - 마수 배열은 기존 화면 호환 키 bandits를 유지하지만 내용은 새 동물/마수다.
-- NPC ID town:0~town:99, village_id는 등록 소속, current_village_id/destination_village_id는 현장·목적지다.
+- NPC ID town:0~town:49, village_id는 등록 소속, current_village_id/destination_village_id는 현장·목적지다.
 - atmosphere는 계산값과 개인 분위기 분포, mood_history는1초 표본이다.
 - known_rumors는 개인별 rumor_id/source_npc_id/learned_at_s/hops다.
 - rumor_contact_transfers_total/courier_physical_arrivals_total/monster_respawns_total을 누적 계수한다.

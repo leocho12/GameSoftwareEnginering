@@ -4,7 +4,7 @@
 
 - 원문 근거·국가·대륙·기관·인물·시점: [NOVEL_WORLD_REFERENCE.md](NOVEL_WORLD_REFERENCE.md)
 - 현재 시스템: [REALTIME_EXPEDITION.md](REALTIME_EXPEDITION.md). 실시간·현재 그래픽·세계관 유지, 생존·일과·지역 경보·실종자 수색/호위/귀환.
-- 마을5개·NPC100명·소문·기존 프로토타입 이력: [NOVEL_WORLD_PROTOTYPE.md](NOVEL_WORLD_PROTOTYPE.md)
+- 마을5개·NPC50명·소문·기존 프로토타입 이력: [NOVEL_WORLD_PROTOTYPE.md](NOVEL_WORLD_PROTOTYPE.md)
 - Resource 메시·애니메이션: [RESOURCE_WORLD_INTEGRATION.md](RESOURCE_WORLD_INTEGRATION.md)
 - 별도 브라우저: [LOCAL_MONITOR.md](LOCAL_MONITOR.md)
 

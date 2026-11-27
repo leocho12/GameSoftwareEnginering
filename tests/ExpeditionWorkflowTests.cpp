@@ -53,9 +53,9 @@ int main()
     assert(game.expeditionState.rescue.ClueCount() == 1);
     game.NpcChoice(3);
     assert(game.expeditionState.rescue.ClueCount() == 1);
-    game.talkingNpc = 20; // Kadinak merchant with an independent clue.
+    game.talkingNpc = novel::ResidentsPerVillage; // Kadinak merchant with an independent clue.
     game.player = {75, 3};
-    game.npcs[20].position = {75, 3};
+    game.npcs[novel::ResidentsPerVillage].position = {75, 3};
     game.NpcChoice(3);
     assert(game.expeditionState.rescue.stage == RescueStage::Located);
     game.talkingNpc = -1;

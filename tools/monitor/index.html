@@ -75,7 +75,7 @@ function render(data){
       row.append(node("td",text));
   return row;
  }));
- $("cards").replaceChildren(card("전체 NPC",c.npcs_total,"5개 마을의 등록 주민 · 목표 100명"),
+ $("cards").replaceChildren(card("전체 NPC",c.npcs_total,"5개 마을의 등록 주민 · 목표 50명"),
  card("활동 가능 NPC",c.npcs_active,"전투 불능 "+c.npcs_incapacitated+" · 원격 "+c.npcs_remote),
  card("활동 중 마수",c.mobs_alive,"무리 "+value(c.bandit_groups)+" · 제압됨 "+c.mobs_respawning),
  card("마을",data.villages.length,g.world_ready?g.world_clock:"월드 AI 미준비"));

@@ -46,7 +46,8 @@ void RpgGame::InitializeBandits()
         for (int member = 0; member < novel::MonstersPerCorridor; ++member)
         {
             auto &enemy = enemies[route * novel::MonstersPerCorridor + member];
-            enemy.band = route * groupsPerCorridor + member / 5;
+            const int group = member * groupsPerCorridor / novel::MonstersPerCorridor;
+            enemy.band = route * groupsPerCorridor + group;
             enemy.hp = 0;
             enemy.appearance = member % 4;
             enemy.traits.aggression = member % 4 == 0 ? .85f : member % 4 == 1 ? .65f : .05f;

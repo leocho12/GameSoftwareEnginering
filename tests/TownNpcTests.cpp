@@ -47,7 +47,7 @@ int main()
 {
     RpgGame game;
     game.Reset(42);
-    assert(game.npcs.size() == 100 && game.enemies.size() == 200);
+    assert(game.npcs.size() == 50 && game.enemies.size() == 100);
     std::set<int> roles;
     for (const auto &npc : game.npcs)
     {
@@ -85,16 +85,16 @@ int main()
     game.NpcChoice(1);
     assert(game.potions == potions && game.silver == 0);
 
-    game.player = {game.npcs[15].position.x, game.npcs[15].position.z};
-    game.talkingNpc = 15;
+    game.player = {game.npcs[8].position.x, game.npcs[8].position.z};
+    game.talkingNpc = 8;
     game.silver = 10;
     game.NpcChoice(2);
     assert(game.silver == 10);
     game.NpcChoice(1);
     assert(game.silver == 6 && game.potions == potions);
 
-    game.player = {game.npcs[17].position.x, game.npcs[17].position.z};
-    game.talkingNpc = 17;
+    game.player = {game.npcs[9].position.x, game.npcs[9].position.z};
+    game.talkingNpc = 9;
     game.hp = 10;
     game.NpcChoice(1);
     assert(game.hp == 35);
