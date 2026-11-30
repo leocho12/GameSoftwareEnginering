@@ -225,8 +225,7 @@ void RpgGame::Attack()
     for (int i = 0; i < int(npcs.size()); ++i)
     {
         const auto &npc = npcs[i];
-        if ((!npc.hostile && npc.criminalUntil <= time) || npc.hp <= 0 ||
-            (TownNpc::InTown(npc.position.x, npc.position.z) && npc.criminalUntil <= time))
+        if (npc.hp <= 0)
             continue;
         float ex = npc.position.x - player.x, ez = npc.position.z - player.z;
         float forward = ex * dx + ez * dz, side = std::abs(ex * dz - ez * dx);
@@ -244,11 +243,13 @@ void RpgGame::Attack()
         end = {npc.position.x, npc.position.z};
         npc.hp = std::max(0.0f, npc.hp - AttackPower());
         npc.recovery = 0;
-        npc.Remember("player_retaliated");
+        npc.hostile = true;
+        npc.decisionTimer = 0;
+        npc.Remember("attacked_by_player");
         if (npc.hp == 0)
         {
             RecoverStolenGoods(npc);
-            Notify("적대 NPC를 제압했습니다. 도난 은화은 피해자에게 반환됩니다.");
+            Notify("NPC를 쓰러뜨렸습니다.");
         }
     }
     else if (target >= 0)
