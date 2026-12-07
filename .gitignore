@@ -1,6 +1,9 @@
 # Prerequisites
 *.d
 
+# Visual Studio workspace databases, indexes and per-user state
+**/.vs/
+
 # Compiled Object files
 *.slo
 *.lo
