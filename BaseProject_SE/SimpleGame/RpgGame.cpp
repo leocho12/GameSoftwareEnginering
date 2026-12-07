@@ -133,6 +133,10 @@ void RpgGame::Reset(uint32_t newSeed)
     economyEvents.clear();
     time = attackCooldown = hurt = 0;
     attackStarted = -100;
+    attackLock = dodgeTimer = dodgeCooldown = parryWindow = comboTimer = 0;
+    dodgeDirectionX = dodgeDirectionZ = 0;
+    comboStep = successfulDodges = successfulParries = 0;
+    guarding = lastAttackHeavy = false;
     paused = inventory = moving = false;
     ClearInput();
     enemies.clear();
@@ -152,6 +156,8 @@ void RpgGame::ClearInput()
     keys.fill(false);
     firing = false;
     moving = false;
+    guarding = false;
+    parryWindow = 0;
 }
 
 void RpgGame::Move(WorldPoint &p, float x, float z)
@@ -183,21 +189,41 @@ void RpgGame::Notify(const std::string &text)
     messageTime = 4;
 }
 
-void RpgGame::Attack()
+void RpgGame::Attack(bool heavy)
 {
-    if (paused || hp <= 0 || attackCooldown > 0 || talkingNpc >= 0 || inventory || storyJournalOpen)
+    if (paused || hp <= 0 || attackCooldown > 0 || attackLock > 0 || guarding || dodgeTimer > 0 ||
+        talkingNpc >= 0 || inventory || storyJournalOpen)
         return;
-    if (!expeditionState.needs.SpendStamina(10))
+    const float staminaCost = heavy ? 22.0f : 10.0f;
+    if (!expeditionState.needs.SpendStamina(staminaCost))
     {
         attackCooldown = .25f;
         Notify("기력이 부족합니다. 공격을 멈추고 회복하거나 마을에서 쉬세요.");
         return;
     }
     expeditionState.resting = false;
-    expeditionState.needs.fatigue = std::min(100.0f, expeditionState.needs.fatigue + .25f);
-    EmitNoise(player, keys['c'] ? 4.0f : 10.0f);
-    attackCooldown = .4f;
+    expeditionState.needs.fatigue = std::min(100.0f,
+                                             expeditionState.needs.fatigue + (heavy ? .55f : .25f));
+    EmitNoise(player, keys['c'] ? (heavy ? 9.0f : 4.0f) : (heavy ? 18.0f : 10.0f));
+    attackCooldown = heavy ? .78f : .32f;
+    // Keep movement and healing locked for the full visual attack clip.
+    attackLock = heavy ? .82f : .6f;
     attackStarted = time;
+    lastAttackHeavy = heavy;
+    float multiplier = heavy ? 1.8f : 1.0f;
+    if (heavy)
+    {
+        comboStep = 0;
+        comboTimer = 0;
+    }
+    else
+    {
+        comboStep = comboTimer > 0 ? comboStep % 3 + 1 : 1;
+        comboTimer = .9f;
+        const float comboMultiplier[] = {1.0f, 1.15f, 1.35f};
+        multiplier = comboMultiplier[comboStep - 1];
+    }
+    const int damage = std::max(1, int(std::round(AttackPower() * multiplier)));
     float dx = aim.x - player.x, dz = aim.z - player.z, length = std::hypot(dx, dz);
     if (length < .01f)
     {
@@ -216,7 +242,8 @@ void RpgGame::Attack()
             continue;
         float ex = e.position.x - player.x, ez = e.position.z - player.z;
         float forward = ex * dx + ez * dz, side = std::abs(ex * dz - ez * dx);
-        if (forward >= 0 && forward < nearest && side < .5f && LineOfSight(player, e.position))
+        if (forward >= 0 && forward < nearest && side < (heavy ? .9f : .5f) &&
+            LineOfSight(player, e.position))
         {
             target = i;
             nearest = forward;
@@ -229,7 +256,7 @@ void RpgGame::Attack()
             continue;
         float ex = npc.position.x - player.x, ez = npc.position.z - player.z;
         float forward = ex * dx + ez * dz, side = std::abs(ex * dz - ez * dx);
-        if (forward >= 0 && forward < nearest && side < .5f &&
+        if (forward >= 0 && forward < nearest && side < (heavy ? .9f : .5f) &&
             LineOfSight(player, {npc.position.x, npc.position.z}))
         {
             npcTarget = i;
@@ -241,14 +268,43 @@ void RpgGame::Attack()
     {
         auto &npc = npcs[npcTarget];
         end = {npc.position.x, npc.position.z};
-        npc.hp = std::max(0.0f, npc.hp - AttackPower());
+        const bool wasPeaceful = !npc.hostile && npc.criminalUntil <= time;
+        npc.hp = std::max(0.0f, npc.hp - damage);
         npc.recovery = 0;
         npc.hostile = true;
+        npc.hostileUntil = time + 45;
         npc.decisionTimer = 0;
         npc.Remember("attacked_by_player");
+        if (wasPeaceful)
+        {
+            int witnesses = 0;
+            for (auto &observer : npcs)
+                if (observer.hp > 0 && observer.id != npc.id &&
+                    (observer.role == NpcRole::Guard || observer.role == NpcRole::Hunter) &&
+                    Distance({observer.position.x, observer.position.z},
+                             {npc.position.x, npc.position.z}) <= 8 &&
+                    LineOfSight({observer.position.x, observer.position.z},
+                                {npc.position.x, npc.position.z}))
+                {
+                    observer.hostile = true;
+                    observer.hostileUntil = time + 45;
+                    observer.decisionTimer = 0;
+                    observer.Remember("witnessed_player_assault");
+                    ++witnesses;
+                }
+            AddLocalRumor({npc.position.x, npc.position.z}, "주민을 공격한 모험가를 경비가 찾고 있다.", -1);
+            Notify(witnesses > 0 ? "주민 공격을 목격한 경비가 적대했습니다."
+                                 : "주민이 공격받았습니다. 주변에 소란이 퍼집니다.");
+        }
         if (npc.hp == 0)
         {
             RecoverStolenGoods(npc);
+            const int loot = std::min(3, npc.silver);
+            npc.silver -= loot;
+            if (loot > 0)
+                drops.push_back({{npc.position.x, npc.position.z}, false, false, loot, npc.id});
+            if (drops.size() > 128)
+                drops.erase(drops.begin());
             Notify("NPC를 쓰러뜨렸습니다.");
         }
     }
@@ -257,7 +313,12 @@ void RpgGame::Attack()
         auto &e = enemies[target];
         end = e.position;
         ProvokeBand(e);
-        DamageMonster(e, AttackPower(), true);
+        DamageMonster(e, damage, true);
+        if (heavy && e.hp > 0)
+        {
+            e.stunTimer = std::max(e.stunTimer, .45f);
+            e.attackWindup = 0;
+        }
     }
     else
     {
@@ -272,6 +333,123 @@ void RpgGame::Attack()
         }
     }
     shots.push_back({player, end, .12f});
+}
+
+bool RpgGame::Dodge()
+{
+    if (paused || hp <= 0 || dodgeCooldown > 0 || attackLock > 0 || guarding || talkingNpc >= 0 ||
+        inventory || storyJournalOpen)
+        return false;
+    if (!expeditionState.needs.SpendStamina(16))
+    {
+        Notify("회피할 기력이 부족합니다.");
+        return false;
+    }
+
+    const float right = float(keys['d']) - float(keys['a']);
+    const float up = float(keys['w']) - float(keys['s']);
+    float dx = .745f * right - .667f * up;
+    float dz = -.667f * right - .745f * up;
+    float length = std::hypot(dx, dz);
+    if (length < .01f)
+    {
+        dx = player.x - aim.x;
+        dz = player.z - aim.z;
+        length = std::hypot(dx, dz);
+    }
+    if (length < .01f)
+    {
+        dx = -1;
+        dz = 0;
+        length = 1;
+    }
+    dodgeDirectionX = dx / length;
+    dodgeDirectionZ = dz / length;
+    dodgeTimer = .24f;
+    dodgeCooldown = .8f;
+    guarding = false;
+    parryWindow = 0;
+    comboStep = 0;
+    comboTimer = 0;
+    expeditionState.resting = false;
+    EmitNoise(player, 5.0f);
+    return true;
+}
+
+void RpgGame::SetGuarding(bool active)
+{
+    if (!active)
+    {
+        guarding = false;
+        parryWindow = 0;
+        return;
+    }
+    if (paused || hp <= 0 || attackLock > 0 || dodgeTimer > 0 || talkingNpc >= 0 || inventory ||
+        storyJournalOpen)
+        return;
+    if (!guarding)
+    {
+        guarding = true;
+        parryWindow = .20f;
+        expeditionState.resting = false;
+    }
+}
+
+void RpgGame::ReceiveCombatHit(int damage, RpgEnemy *attacker, TownNpc *attackerNpc)
+{
+    if (hp <= 0 || damage <= 0)
+        return;
+    if (dodgeTimer > 0)
+    {
+        ++successfulDodges;
+        if (attacker)
+            attacker->decisionTimer = 0;
+        return;
+    }
+    if (guarding)
+    {
+        if (parryWindow > 0 && expeditionState.needs.SpendStamina(8))
+        {
+            ++successfulParries;
+            if (attacker)
+            {
+                attacker->stunTimer = std::max(attacker->stunTimer, 1.25f);
+                attacker->attackWindup = 0;
+                attacker->attackTelegraph = false;
+                attacker->cooldown = std::max(attacker->cooldown, .7f);
+            }
+            if (attackerNpc)
+            {
+                attackerNpc->stunTimer = std::max(attackerNpc->stunTimer, 1.25f);
+                attackerNpc->attackWindup = 0;
+                attackerNpc->attackTelegraph = false;
+                attackerNpc->cooldown = std::max(attackerNpc->cooldown, .7f);
+            }
+            guarding = false;
+            parryWindow = 0;
+            Notify("정확 방어! 적이 잠시 비틀거립니다.");
+            return;
+        }
+        if (expeditionState.needs.SpendStamina(6))
+        {
+            damage = std::max(1, damage / 4);
+            Notify("공격을 막았습니다.");
+        }
+        else
+        {
+            guarding = false;
+            parryWindow = 0;
+            Notify("기력이 바닥나 방어가 무너졌습니다.");
+        }
+    }
+    hp = std::max(0, hp - std::max(1, damage - Defense()));
+    hurt = .2f;
+    EmitNoise(player, damage >= 10 ? 14.0f : 8.0f);
+    if (hp == 0)
+    {
+        ClearInput();
+        Notify("전투 불능 · Enter로 같은 맵에서 다시 시작");
+    }
 }
 
 void RpgGame::Pickup()
@@ -292,8 +470,12 @@ void RpgGame::Pickup()
                                        ++potions;
                                    else
                                    {
-                                       ++silver;
-                                       RecordEconomy("salvage", -2, -1, 1);
+                                       const int amount = std::max(1, d.silver);
+                                       silver += amount;
+                                       RecordEconomy(d.sourceNpc >= 0 ? "npc_loot" : "salvage",
+                                                     d.sourceNpc >= 0 ? d.sourceNpc : -2,
+                                                     -1,
+                                                     amount);
                                    }
                                    ++count;
                                    ++itemsCollected;
@@ -308,6 +490,11 @@ void RpgGame::Heal()
 {
     if (paused || hp <= 0 || talkingNpc >= 0 || storyJournalOpen)
         return;
+    if (attackLock > 0 || guarding || dodgeTimer > 0)
+    {
+        Notify("전투 동작이 끝난 뒤 회복약을 사용할 수 있습니다.");
+        return;
+    }
     if (potions <= 0)
     {
         Notify("회복약이 없습니다.");
@@ -346,6 +533,11 @@ void RpgGame::Step(float dt)
 {
     time += dt;
     attackCooldown = std::max(0.0f, attackCooldown - dt);
+    attackLock = std::max(0.0f, attackLock - dt);
+    dodgeTimer = std::max(0.0f, dodgeTimer - dt);
+    dodgeCooldown = std::max(0.0f, dodgeCooldown - dt);
+    parryWindow = std::max(0.0f, parryWindow - dt);
+    comboTimer = std::max(0.0f, comboTimer - dt);
     hurt = std::max(0.0f, hurt - dt);
     messageTime = std::max(0.0f, messageTime - dt);
     if (messageTime == 0)
@@ -365,18 +557,22 @@ void RpgGame::Step(float dt)
     WorldPoint before = player;
     bool inputBlocked = talkingNpc >= 0 || inventory || storyJournalOpen;
     float speed = novel::PlayerSpeed;
-    bool sprinting = keys['g'] && !keys['c'] && expeditionState.needs.CanSprint();
+    bool sprinting = keys['g'] && !keys['c'] && !guarding && expeditionState.needs.CanSprint();
     if (keys['c'])
         speed *= .55f;
     else if (sprinting)
         speed *= 1.5f;
+    if (guarding)
+        speed *= .35f;
     playerMoveSpeed = speed;
-    if (length > 0 && !inputBlocked)
+    if (dodgeTimer > 0 && !inputBlocked)
+        Move(player, dodgeDirectionX * 8.5f * dt, dodgeDirectionZ * 8.5f * dt);
+    else if (length > 0 && !inputBlocked && attackLock <= 0)
         Move(player,
              (.745f * right - .667f * up) / length * speed * dt,
              (-.667f * right - .745f * up) / length * speed * dt);
     moving = Distance(before, player) > .00001f;
-    if (!inputBlocked && talkingActor == 0 && (firing || keys[' ']))
+    if (!inputBlocked && talkingActor == 0 && firing)
         Attack();
     UpdateExpedition(dt, Distance(before, player), sprinting);
     if (hp <= 0)

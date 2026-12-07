@@ -685,7 +685,8 @@ void WorldResources::AddActor(const RpgGame &game,
 {
     auto &state = poses[id];
     float dx = x - state.x, dz = z - state.z;
-    bool attacking = game.time - attackStarted >= 0 && game.time - attackStarted < .6f;
+    const float attackDuration = id == -1 && game.lastAttackHeavy ? .82f : .6f;
+    bool attacking = game.time - attackStarted >= 0 && game.time - attackStarted < attackDuration;
     if (!state.initialized)
     {
         state.x = x;

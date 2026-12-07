@@ -34,6 +34,8 @@ struct RpgEnemy
     std::array<float, 5> scores{};
     WorldPoint lastSeen;
     float decisionTimer = 0, memoryUntil = -1, provokedUntil = -1, attackStarted = -100;
+    float attackWindup = 0, stunTimer = 0;
+    bool attackTelegraph = false;
     float alertReportedAt = -100;
     bool moving = false, mirror = false;
     bool seesPlayer = false;
@@ -57,6 +59,7 @@ struct RpgDrop
     WorldPoint position;
     bool potion = false;
     bool clue = false;
+    int silver = 1, sourceNpc = -1;
 };
 
 struct RpgShot
@@ -87,7 +90,10 @@ class RpgGame
     void Reset(uint32_t newSeed);
     void Update(float dt);
     void ClearInput();
-    void Attack();
+    void Attack(bool heavy = false);
+    bool Dodge();
+    void SetGuarding(bool active);
+    void ReceiveCombatHit(int damage, RpgEnemy *attacker = nullptr, TownNpc *attackerNpc = nullptr);
     void Pickup();
     void Heal();
     void InteractNpc();
@@ -178,6 +184,10 @@ class RpgGame
     int itemsCollected = 0;
     std::vector<BanditGroup> banditGroups;
     float time = 0, attackCooldown = 0, attackStarted = -100, hurt = 0;
+    float attackLock = 0, dodgeTimer = 0, dodgeCooldown = 0, parryWindow = 0, comboTimer = 0;
+    float dodgeDirectionX = 0, dodgeDirectionZ = 0;
+    int comboStep = 0, successfulDodges = 0, successfulParries = 0;
+    bool guarding = false, lastAttackHeavy = false;
     std::string message;
     std::vector<RpgEnemy> enemies;
     std::vector<RpgDrop> drops;

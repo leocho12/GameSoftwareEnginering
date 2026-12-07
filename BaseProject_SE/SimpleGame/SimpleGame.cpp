@@ -111,6 +111,8 @@ void Mouse(GLFWwindow *target, int button, int action, int)
     if (button == GLFW_MOUSE_BUTTON_LEFT)
         game.firing = action == GLFW_PRESS && !game.paused && game.hp > 0 &&
                       !renderer->IsUi(mouseX, mouseY, game);
+    else if (button == GLFW_MOUSE_BUTTON_RIGHT)
+        game.SetGuarding(action == GLFW_PRESS && !renderer->IsUi(mouseX, mouseY, game));
 }
 
 void Scroll(GLFWwindow *, double, double yOffset)
@@ -207,11 +209,21 @@ void Key(GLFWwindow *, int key, int, int action, int)
         game.NpcChoice(dialogueChoice);
         return;
     }
+    if (key == GLFW_KEY_SPACE)
+    {
+        game.Attack(true);
+        return;
+    }
 
     if (character < 0 || character >= int(game.keys.size()))
         return;
 
     const unsigned char pressedKey = static_cast<unsigned char>(std::tolower(character));
+    if (pressedKey == 'x')
+    {
+        game.Dodge();
+        return;
+    }
     if (pressedKey == 'v' || pressedKey == 'm')
     {
         game.worldDebug = !game.worldDebug;

@@ -172,6 +172,11 @@ void RpgGame::ToggleRest()
 {
     if (paused || hp <= 0 || talkingNpc >= 0 || inventory || storyJournalOpen)
         return;
+    if (attackLock > 0 || guarding || dodgeTimer > 0)
+    {
+        Notify("전투 동작이 끝난 뒤 휴식을 시작할 수 있습니다.");
+        return;
+    }
     if (expeditionState.resting)
     {
         expeditionState.resting = false;

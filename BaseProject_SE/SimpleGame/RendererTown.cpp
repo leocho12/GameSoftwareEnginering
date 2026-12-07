@@ -98,7 +98,8 @@ void Renderer::TownHud(const RpgGame &game)
             if (sx > 0 && sx < 1280 && sy > 235 && sy < 690)
                 Text(sx - 40,
                      sy,
-                     "마수 · " + std::string(+RpgEnemy::ActionLabel(enemy.action)),
+                     "마수 · " + std::string(+RpgEnemy::ActionLabel(enemy.action)) +
+                         (enemy.attackTelegraph ? " · 공격 예고" : ""),
                      12,
                      1,
                      enemy.action == BanditAction::Attack ? .4f : .8f,
@@ -122,7 +123,8 @@ void Renderer::TownHud(const RpgGame &game)
                  sy,
                  npc.name + " · " +
                      (game.IsRescueActor(npc.id) ? "실종 사냥꾼" : TownNpc::RoleLabel(npc.role)) +
-                     (npc.action == NpcAction::Rob    ? " · 약탈 중"
+                     (npc.attackTelegraph ? " · 강공격 예고"
+                      : npc.action == NpcAction::Rob ? " · 약탈 중"
                       : npc.criminalUntil > game.time ? " · 범죄"
                                                       : ""),
                  12,

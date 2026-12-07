@@ -444,6 +444,16 @@ void RpgGame::UpdateTown(float dt)
         npc.cooldown = std::max(0.0f, npc.cooldown - dt);
         npc.serviceCooldown = std::max(0.0f, npc.serviceCooldown - dt);
         npc.robberyCooldown = std::max(0.0f, npc.robberyCooldown - dt);
+        npc.stunTimer = std::max(0.0f, npc.stunTimer - dt);
+        if (npc.hostileUntil > 0 && npc.hostileUntil <= time)
+        {
+            npc.hostile = false;
+            npc.hostileUntil = 0;
+            npc.decisionTimer = 0;
+            npc.Remember("calmed_after_assault");
+        }
+        if (npc.attackTelegraph)
+            npc.attackWindup = std::max(0.0f, npc.attackWindup - dt);
         npc.pathTimer -= dt;
         UpdateNpcRoutine(npc);
         if (IsRescueActor(npc.id))
@@ -463,6 +473,7 @@ void RpgGame::UpdateTown(float dt)
                 npc.hp = 60;
                 npc.position = npc.home;
                 npc.hostile = false;
+                npc.hostileUntil = 0;
                 npc.recovery = 0;
                 npc.path.clear();
                 // Recovery is not physical travel; do not teleport remote news home.
@@ -472,6 +483,14 @@ void RpgGame::UpdateTown(float dt)
                 npc.travelWait = 12;
                 npc.Remember("recovered_at_home");
             }
+            continue;
+        }
+        if (npc.stunTimer > 0)
+        {
+            npc.attackTelegraph = false;
+            npc.attackWindup = 0;
+            npc.action = NpcAction::Rest;
+            npc.state = NpcState::Alert;
             continue;
         }
         if (talkingNpc >= 0 && &npc == &npcs[talkingNpc])
@@ -652,7 +671,38 @@ void RpgGame::UpdateTown(float dt)
                 }
                 if (npc.playerTarget &&
                     (TownNpc::InTown(player.x, player.z) || npc.serviceCooldown > 0))
+                {
+                    npc.attackTelegraph = false;
+                    npc.attackWindup = 0;
                     break;
+                }
+                if (npc.playerTarget)
+                {
+                    const bool banditCharge = npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully;
+                    const float strikeRange = banditCharge ? 1.8f : 5.0f;
+                    const float distanceToPlayer =
+                        std::hypot(npc.position.x - player.x, npc.position.z - player.z);
+                    if (distanceToPlayer > strikeRange || !LineOfSight(Point(npc.position), player))
+                    {
+                        npc.attackTelegraph = false;
+                        npc.attackWindup = 0;
+                        MoveNpc(npc, Point(npc.goal), dt);
+                    }
+                    else if (npc.cooldown == 0 && !npc.attackTelegraph)
+                    {
+                        npc.attackTelegraph = true;
+                        npc.attackWindup = banditCharge ? .9f : .48f;
+                    }
+                    else if (npc.attackTelegraph && npc.attackWindup <= 0 && npc.cooldown == 0)
+                    {
+                        npc.attackTelegraph = false;
+                        npc.attackStarted = time;
+                        npc.cooldown = banditCharge ? 1.25f : .9f;
+                        shots.push_back({Point(npc.position), player, .16f});
+                        ReceiveCombatHit(banditCharge ? 14 : 4, nullptr, &npc);
+                    }
+                    break;
+                }
                 if (Distance(npc.position, npc.goal) > 5)
                     MoveNpc(npc, Point(npc.goal), dt);
                 else if (npc.cooldown == 0 && npc.ammo > 0 &&

@@ -501,13 +501,20 @@ void Renderer::Actors(const RpgGame &game)
                    index == -1 && game.keys['c'] ? .42f : 1.0f);
         if (!shadowPass)
         {
+            const bool attackTelegraph = index < -1
+                                             ? game.npcs[-2 - index].attackTelegraph
+                                             : index >= 0 ? game.enemies[index].attackTelegraph : false;
+            if (attackTelegraph)
+                Ring(point.x, .055f, point.z, .72f, 1.0f, .16f, .08f);
+            const bool guardingPlayer = index == -1 && game.guarding;
+            const bool dodgingPlayer = index == -1 && game.dodgeTimer > 0;
             Ring(point.x,
                  .035f,
                  point.z,
                  .32f,
-                 index >= 0 ? 1.0f : .4f,
-                 index >= 0 ? .35f : .8f,
-                 .35f);
+                 index >= 0 ? 1.0f : guardingPlayer ? .2f : dodgingPlayer ? 1.0f : .4f,
+                 index >= 0 ? .35f : guardingPlayer ? .8f : dodgingPlayer ? .78f : .8f,
+                 index >= 0 ? .35f : guardingPlayer || dodgingPlayer ? 1.0f : .35f);
             Line(point.x - .3f,
                  1.75f,
                  point.z + .27f,
@@ -678,10 +685,14 @@ void Renderer::Hud(const RpgGame &game)
     Text(420, 12, "체력 " + std::to_string(game.hp) + " / 100", 20);
     Panel(420, 44, 360, 12, .15f, .19f, .19f);
     Panel(420, 44, 360 * float(game.hp) / 100, 12, .28f, .76f, .48f);
+    const std::string combatState =
+        game.guarding ? (game.parryWindow > 0 ? "정확 방어 가능" : "방어 중")
+        : game.dodgeTimer > 0 ? "회피 중"
+                              : "연속기 " + std::to_string(game.comboStep) + "/3";
     Text(420,
          65,
          "기력 " + std::to_string(int(needs.stamina)) + " / " +
-             std::to_string(int(needs.MaxStamina(game.hp))),
+             std::to_string(int(needs.MaxStamina(game.hp))) + " · " + combatState,
          13);
     Panel(420, 89, 360, 8, .15f, .19f, .19f);
     Panel(420, 89, 360 * needs.stamina / 100, 8, .3f, .62f, .9f);
@@ -738,9 +749,12 @@ void Renderer::Hud(const RpgGame &game)
     Panel(0, 704, 1280, 96, .035f, .065f, .08f, .96f);
     Text(24,
          716,
-         "WASD 이동 · 조준/좌클릭 공격 · Shift 달리기 · C 은신 · E 조사/호위/줍기 · F 대화 · L 일지",
+         "WASD 이동 · 좌클릭 연속 공격 · Space 강공격 · X 회피 · 우클릭 방어/정확 방어 · Shift 달리기 · C 은신",
          14);
-    Text(24, 744, "Q 회복약 · B 식량 · T 식수 · R 마을 휴식 · I 보급품 · Esc 정지", 14);
+    Text(24,
+         744,
+         "E 조사/줍기 · F 대화 · Q 회복약 · B 식량 · T 식수 · R 휴식 · I 보급품 · Esc 정지",
+         14);
     Text(24,
          774,
          game.message.empty() ? "F → 3: 단서/보고 · 소문은 주민의 실제 이동과 대면으로 전달됩니다."

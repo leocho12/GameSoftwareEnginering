@@ -81,8 +81,11 @@ struct TownNpc
     float resistance = .75f, trust = .5f, respect = .5f;
     DollPoint position, home, goal;
     float hp = 100, cooldown = 0, decisionTimer = 0, recovery = 0, serviceCooldown = 0;
+    float attackWindup = 0, stunTimer = 0;
+    bool attackTelegraph = false;
     int ammo = 8, enemyTarget = -1, allyTarget = -1, patrol = 0;
     bool hostile = false, moving = false, playerTarget = false;
+    float hostileUntil = 0;
     bool mirror = false;
     float attackStarted = -100;
     float decisionLogAt = 0;

@@ -188,6 +188,14 @@ void RpgGame::UpdateBandits(float dt)
                 RespawnMonster(enemy);
             continue;
         }
+        enemy.stunTimer = std::max(0.0f, enemy.stunTimer - dt);
+        if (enemy.stunTimer > 0)
+        {
+            enemy.attackTelegraph = false;
+            enemy.attackWindup = 0;
+            enemy.moving = false;
+            continue;
+        }
         bool nearby = Distance(enemy.position, player) <= 38;
         if (!nearby)
             for (const auto &npc : npcs)
@@ -202,6 +210,8 @@ void RpgGame::UpdateBandits(float dt)
             continue;
         }
         enemy.cooldown = std::max(0.0f, enemy.cooldown - dt);
+        if (enemy.attackTelegraph)
+            enemy.attackWindup = std::max(0.0f, enemy.attackWindup - dt);
         enemy.decisionTimer -= dt;
         enemy.locomotion.pathTimer -= dt;
         WorldPoint camp = enemy.band >= 0 && enemy.band < int(banditGroups.size())
@@ -279,10 +289,11 @@ void RpgGame::UpdateBandits(float dt)
                 next = enemy.action;
                 enemy.reason = "hysteresis";
             }
-            if (health < .25f && remembers)
+            if ((health < .4f || danger > .8f) && remembers &&
+                enemy.traits.selfPreservation > .65f)
             {
                 next = BanditAction::Retreat;
-                enemy.reason = "critical_health";
+                enemy.reason = health < .4f ? "low_health_retreat" : "threat_overwhelming";
             }
             enemy.action = next;
         }
@@ -306,27 +317,49 @@ void RpgGame::UpdateBandits(float dt)
             goal = enemy.memoryUntil > time ? enemy.lastSeen : camp;
             break;
         case BanditAction::Attack:
+        {
             if (!knowsPlayer)
                 continue;
             goal = enemy.lastSeen;
-            if (enemy.seesPlayer && range <= .85f && LineOfSight(enemy.position, player))
+            if (enemy.appearance == 1 && enemy.seesPlayer)
             {
-                if (enemy.cooldown == 0)
+                const float dx = player.x - enemy.position.x;
+                const float dz = player.z - enemy.position.z;
+                const float length = std::max(.01f, std::hypot(dx, dz));
+                const int index = int(&enemy - enemies.data());
+                const float side = index % 2 == 0 ? 1.0f : -1.0f;
+                WorldPoint flank{player.x - dz / length * side * 1.25f,
+                                 player.z + dx / length * side * 1.25f};
+                if (Fits(flank))
+                    goal = flank;
+            }
+            const float strikeRange = enemy.appearance == 1 ? 1.45f : .95f;
+            if (enemy.attackTelegraph &&
+                (!enemy.seesPlayer || range > strikeRange || !LineOfSight(enemy.position, player)))
+            {
+                enemy.attackTelegraph = false;
+                enemy.attackWindup = 0;
+            }
+            if (enemy.seesPlayer && range <= strikeRange && LineOfSight(enemy.position, player))
+            {
+                goal = enemy.position;
+                if (enemy.cooldown == 0 && !enemy.attackTelegraph)
                 {
-                    hp = std::max(0, hp - std::max(1, 8 - Defense()));
+                    enemy.attackTelegraph = true;
+                    enemy.attackWindup = enemy.appearance == 0 || enemy.appearance == 3 ? .82f : .56f;
+                }
+                else if (enemy.attackTelegraph && enemy.attackWindup <= 0 && enemy.cooldown == 0)
+                {
+                    enemy.attackTelegraph = false;
                     enemy.cooldown = 1.2f;
                     enemy.attackStarted = time;
-                    hurt = .2f;
-                    if (hp == 0)
-                    {
-                        ClearInput();
-                        Notify("전투 불능 · Enter로 같은 맵에서 다시 시작");
-                        break;
-                    }
+                    const int damage = enemy.appearance == 0 || enemy.appearance == 3 ? 10 : 6;
+                    ReceiveCombatHit(damage, &enemy);
                 }
                 continue;
             }
             break;
+        }
         case BanditAction::Retreat:
         {
             float dx = enemy.position.x - enemy.lastSeen.x;
