@@ -482,7 +482,7 @@ void RenderEffects::FreeScene()
 
 void RenderEffects::Resize(int w, int h)
 {
-    constexpr float SceneScale = .35f;
+    constexpr float SceneScale = .60f;
     const int targetWidth = std::max(1, int(std::lround(w * SceneScale)));
     const int targetHeight = std::max(1, int(std::lround(h * SceneScale)));
     if (width == w && height == h && sceneFbo)
