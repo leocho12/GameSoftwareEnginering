@@ -41,7 +41,8 @@ enum class NpcAction
     Help,
     Rest,
     Rob,
-    Travel
+    Travel,
+    Fraud
 };
 
 enum class NpcRoutine
@@ -91,7 +92,7 @@ struct TownNpc
     float decisionLogAt = 0;
     NpcState state = NpcState::Idle;
     NpcAction action = NpcAction::Work;
-    std::array<float, 8> scores{};
+    std::array<float, 9> scores{};
     int silver = 0, potionStock = 0, medicalSupplies = 0;
     int rationStock = 0, waterStock = 0;
     NpcRoutine routine = NpcRoutine::Work;

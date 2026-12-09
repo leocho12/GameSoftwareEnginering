@@ -22,9 +22,12 @@ void RpgGame::PerceiveNpc(TownNpc &npc)
     for (int i = 0; i < int(enemies.size()); ++i)
     {
         const auto &e = enemies[i];
-        // Observers do not treat a distant, non-hostile patrol as an active combat target.
-        if (e.action == BanditAction::Attack &&
-            Distance(npc.position, {e.position.x, e.position.z}) <= 10 &&
+        const bool enteredVillage = TownNpc::InTown(e.position.x, e.position.z);
+        const bool activeThreat = enteredVillage || e.action == BanditAction::Attack || e.seesPlayer;
+        const float sightRange = enteredVillage ? 14.0f : 10.0f;
+        // A monster inside a settlement is a threat even when it has not noticed the player.
+        if (e.hp > 0 && activeThreat &&
+            Distance(npc.position, {e.position.x, e.position.z}) <= sightRange &&
             LineOfSight({npc.position.x, npc.position.z}, e.position))
             npc.mind.Observe({NpcFact::Enemy,
                               i,

@@ -39,8 +39,9 @@ bool RpgGame::TransferSilver(int &from, int &to, int amount)
 void RpgGame::DecideRobbery(TownNpc &npc)
 {
     npc.robberyTarget = -1;
-    if ((npc.role != NpcRole::Outlaw && npc.role != NpcRole::Bully) || npc.robberyCooldown > 0 ||
-        npc.hp < 35)
+    const bool isSwindler = npc.role == NpcRole::Swindler;
+    if ((!isSwindler && npc.role != NpcRole::Outlaw && npc.role != NpcRole::Bully) ||
+        npc.robberyCooldown > 0 || npc.hp < 35)
         return;
     float best = -1;
     int guards = 0;
@@ -60,7 +61,7 @@ void RpgGame::DecideRobbery(TownNpc &npc)
         if (fact.kind != NpcFact::Ally || fact.Confidence(time) <= .25f || fact.hp <= 0 ||
             fact.carriedSilver <= 0 || !victim || victim->id == npc.id ||
             victim->role == NpcRole::Guard || victim->role == NpcRole::Outlaw ||
-            victim->role == NpcRole::Bully ||
+            victim->role == NpcRole::Bully || victim->role == NpcRole::Swindler ||
             (talkingNpc >= 0 && npcs[talkingNpc].id == victim->id))
             continue;
         float score = .45f + npc.traits.aggression * .4f + (npc.silver < 4 ? .3f : 0) +
@@ -74,7 +75,7 @@ void RpgGame::DecideRobbery(TownNpc &npc)
         }
     }
     if (npc.robberyTarget >= 0)
-        npc.scores[int(NpcAction::Rob)] = best;
+        npc.scores[int(isSwindler ? NpcAction::Fraud : NpcAction::Rob)] = best;
 }
 
 void RpgGame::StepRobbery(TownNpc &npc, float dt)
@@ -101,13 +102,80 @@ void RpgGame::StepRobbery(TownNpc &npc, float dt)
         MoveNpc(npc, {known->position.x, known->position.z}, dt);
         return;
     }
+    if (npc.robberyProgress <= 0)
+        ReportNpcCrime(npc, *victim, 8);
     npc.robberyProgress += dt;
     if (npc.robberyProgress >= 2)
     {
-        ResolveRobbery(npc.id, victim->id);
+        if (npc.role == NpcRole::Swindler)
+            ResolveFraud(npc.id, victim->id);
+        else
+            ResolveRobbery(npc.id, victim->id);
         npc.robberyProgress = 0;
         npc.decisionTimer = 0;
     }
+}
+
+bool RpgGame::ResolveFraud(int swindlerId, int victimId)
+{
+    auto *swindler = FindNpc(npcs, swindlerId), *victim = FindNpc(npcs, victimId);
+    if (!swindler || !victim || swindler == victim || swindler->hp <= 0 || victim->hp <= 0 ||
+        swindler->role != NpcRole::Swindler || victim->role == NpcRole::Guard ||
+        victim->role == NpcRole::Outlaw || victim->role == NpcRole::Bully ||
+        victim->role == NpcRole::Swindler || swindler->robberyCooldown > 0 ||
+        Distance(swindler->position, victim->position) > 1.25f ||
+        !LineOfSight({swindler->position.x, swindler->position.z},
+                     {victim->position.x, victim->position.z}))
+        return false;
+
+    const int amount = std::min(2, victim->silver);
+    if (!TransferSilver(victim->silver, swindler->silver, amount))
+        return false;
+
+    swindler->stolenGoods[victimId] += amount;
+    swindler->robberyCooldown = 45;
+    swindler->trust = std::max(0.0f, swindler->trust - .1f);
+    victim->robbedUntil = time + 12;
+    victim->Remember("bought_fake_goods_from_" + std::to_string(swindlerId));
+    swindler->Remember("npc_fraud_success");
+    ReportNpcCrime(*swindler, *victim, 30);
+    RecordEconomy("npc_fraud", victimId, swindlerId, amount);
+    AddLocalRumor({swindler->position.x, swindler->position.z},
+                  "장터에서 가짜 물건 사기가 일어나 경비가 수사 중이라고 한다.",
+                  -1);
+    if (std::hypot(player.x - swindler->position.x, player.z - swindler->position.z) < 12 &&
+        LineOfSight(player, {swindler->position.x, swindler->position.z}))
+        Notify(swindler->name + "이(가) " + victim->name + "을 속여 은화 " +
+               std::to_string(amount) + "개를 챙겼습니다.");
+    LogNpc(*swindler, "npc_fraud_success");
+    LogNpc(*victim, "npc_fraud_victim");
+    return true;
+}
+
+void RpgGame::ReportNpcCrime(TownNpc &perpetrator, TownNpc &victim, float duration)
+{
+    perpetrator.hostile = true;
+    perpetrator.criminalUntil = std::max(perpetrator.criminalUntil, time + duration);
+    perpetrator.hostileUntil = std::max(perpetrator.hostileUntil, time + duration);
+    for (auto &observer : npcs)
+        if (observer.id != perpetrator.id && observer.hp > 0 &&
+            Distance(observer.position, perpetrator.position) <= 8 &&
+            LineOfSight({observer.position.x, observer.position.z},
+                        {perpetrator.position.x, perpetrator.position.z}))
+        {
+            observer.mind.Observe({NpcFact::Crime,
+                                   perpetrator.id,
+                                   victim.id,
+                                   perpetrator.position,
+                                   perpetrator.hp,
+                                   1,
+                                   time,
+                                   true,
+                                   true});
+            observer.decisionTimer = 0;
+            if (observer.role == NpcRole::Guard || observer.role == NpcRole::Hunter)
+                observer.Remember("witnessed_npc_crime");
+        }
 }
 
 bool RpgGame::ResolveRobbery(int robberId, int victimId)
@@ -115,7 +183,7 @@ bool RpgGame::ResolveRobbery(int robberId, int victimId)
     auto *robber = FindNpc(npcs, robberId), *victim = FindNpc(npcs, victimId);
     if (!robber || !victim || robber == victim || robber->hp <= 0 || victim->hp <= 0 ||
         victim->role == NpcRole::Guard || victim->role == NpcRole::Outlaw ||
-        victim->role == NpcRole::Bully ||
+        victim->role == NpcRole::Bully || victim->role == NpcRole::Swindler ||
         (robber->role != NpcRole::Outlaw && robber->role != NpcRole::Bully) ||
         robber->robberyCooldown > 0 || Distance(robber->position, victim->position) > 1.25f ||
         (talkingNpc >= 0 && (npcs[talkingNpc].id == victimId || npcs[talkingNpc].id == robberId)) ||
@@ -133,23 +201,7 @@ bool RpgGame::ResolveRobbery(int robberId, int victimId)
     victim->decisionTimer = 0;
     victim->Remember("robbed_by_" + std::to_string(robberId));
     robber->Remember("robbery_success");
-    for (auto &observer : npcs)
-        if (observer.id != robberId && observer.hp > 0 &&
-            Distance(observer.position, robber->position) < 8 &&
-            LineOfSight({observer.position.x, observer.position.z},
-                        {robber->position.x, robber->position.z}))
-        {
-            observer.mind.Observe({NpcFact::Crime,
-                                   robberId,
-                                   victimId,
-                                   robber->position,
-                                   robber->hp,
-                                   1,
-                                   time,
-                                   true,
-                                   true});
-            observer.decisionTimer = 0;
-        }
+    ReportNpcCrime(*robber, *victim, 30);
     RecordEconomy("robbery", victimId, robberId, amount);
     AddLocalRumor({robber->position.x, robber->position.z},
                   "장터에서 약탈이 일어나 경비가 수사 중이라고 한다.",

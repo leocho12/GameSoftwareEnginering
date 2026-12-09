@@ -250,5 +250,7 @@ class RpgGame
     void LogNpc(const TownNpc &npc, const char *event) const;
     void DecideRobbery(TownNpc &npc);
     void StepRobbery(TownNpc &npc, float dt);
+    bool ResolveFraud(int swindlerId, int victimId);
     void RecordEconomy(const char *kind, int from, int to, int amount);
+    void ReportNpcCrime(TownNpc &perpetrator, TownNpc &victim, float duration);
 };

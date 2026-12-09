@@ -72,7 +72,8 @@ const char *TownNpc::RoleName(NpcRole role)
 
 const char *TownNpc::ActionName(NpcAction action)
 {
-    const char *names[] = {"work", "patrol", "attack", "retreat", "help", "rest", "rob", "travel"};
+    const char *names[] = {
+        "work", "patrol", "attack", "retreat", "help", "rest", "rob", "travel", "fraud"};
     return names[int(action)];
 }
 
@@ -84,8 +85,15 @@ const char *TownNpc::RoleLabel(NpcRole role)
 
 const char *TownNpc::ActionLabel(NpcAction action)
 {
-    const char *names[] = {
-        "업무", "순찰", "교전", "위험 회피", "동료 지원", "휴식·집중", "약탈", "마을 간 이동"};
+    const char *names[] = {"업무",
+                           "순찰",
+                           "교전",
+                           "위험 회피",
+                           "동료 지원",
+                           "휴식·집중",
+                           "약탈",
+                           "마을 간 이동",
+                           "사기 행각"};
     return names[int(action)];
 }
 
@@ -254,6 +262,12 @@ void RpgGame::DecideNpc(TownNpc &npc)
     if (npc.enemyTarget >= 0 || npc.playerTarget)
         s[int(NpcAction::Attack)] =
             npc.ammo > 0 ? t.aggression * .7f + t.riskTolerance * .2f - danger * .1f : -1;
+    if (npc.enemyTarget >= 0 && (npc.role == NpcRole::Guard || npc.role == NpcRole::Hunter))
+    {
+        const auto *threat = npc.mind.Find(NpcFact::Enemy, npc.enemyTarget, time);
+        if (threat && TownNpc::InTown(threat->position.x, threat->position.z))
+            s[int(NpcAction::Attack)] = std::max(s[int(NpcAction::Attack)], 1.2f);
+    }
     if (danger > .25f)
         s[int(NpcAction::Retreat)] = t.retreatPreference * .3f + t.selfPreservation * .3f +
                                      danger * .35f + (npc.hp < 25 ? 1 : 0);
@@ -327,16 +341,18 @@ void RpgGame::DecideNpc(TownNpc &npc)
             npc.goal = belief->position;
     }
     npc.mind.task = next == NpcAction::Rob       ? "approach_then_rob"
+                    : next == NpcAction::Fraud   ? "approach_then_fraud"
                     : next == NpcAction::Help    ? "approach_then_heal"
                     : next == NpcAction::Attack  ? "approach_then_shoot"
                     : next == NpcAction::Retreat ? "return_to_safety"
                                                  : "routine_task";
     npc.state = next == NpcAction::Attack                        ? NpcState::Combat
                 : next == NpcAction::Retreat                     ? NpcState::Retreat
-                : next == NpcAction::Rob || npc.enemyTarget >= 0 ? NpcState::Alert
+                : next == NpcAction::Rob || next == NpcAction::Fraud || npc.enemyTarget >= 0
+                    ? NpcState::Alert
                                                                  : NpcState::Idle;
     npc.action = next;
-    if (next != NpcAction::Rob)
+    if (next != NpcAction::Rob && next != NpcAction::Fraud)
         npc.robberyProgress = 0;
     npcDecisionCpuMs +=
         std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - decisionStarted)
@@ -616,6 +632,7 @@ void RpgGame::UpdateTown(float dt)
                 }
                 break;
             case NpcAction::Rob:
+            case NpcAction::Fraud:
                 StepRobbery(npc, dt);
                 break;
             case NpcAction::Attack:
@@ -808,7 +825,7 @@ void RpgGame::InteractNpc()
     if (selected.robbedUntil > time)
     {
         Notify(selected.name +
-               ": 은화를 약탈당했습니다. 범죄자를 제압하면 도난 물자를 회수할 수 있습니다.");
+               ": 사기 또는 약탈로 은화를 잃었습니다. 범죄자를 제압하면 회수할 수 있습니다.");
         return;
     }
     bool grateful = false;

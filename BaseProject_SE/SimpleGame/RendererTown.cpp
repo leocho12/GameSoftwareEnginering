@@ -124,8 +124,9 @@ void Renderer::TownHud(const RpgGame &game)
                  npc.name + " · " +
                      (game.IsRescueActor(npc.id) ? "실종 사냥꾼" : TownNpc::RoleLabel(npc.role)) +
                      (npc.attackTelegraph ? " · 강공격 예고"
+                      : npc.action == NpcAction::Fraud ? " · 사기 행각 중"
                       : npc.action == NpcAction::Rob ? " · 약탈 중"
-                      : npc.criminalUntil > game.time ? " · 범죄"
+                      : npc.criminalUntil > game.time ? " · 범죄 수배 중"
                                                       : ""),
                  12,
                  .9f,
