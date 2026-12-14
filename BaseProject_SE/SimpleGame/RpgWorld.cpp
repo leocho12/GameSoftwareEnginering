@@ -70,6 +70,19 @@ void RpgGame::InitializeWorld()
     UpdateVillageStats();
 }
 
+WorldPoint RpgGame::VillageStop(const TownNpc &npc, int village) const
+{
+    const auto &center = novel::Villages()[village];
+    const float x = std::round(center.x), z = std::round(center.z);
+    const int slot = npc.id % novel::ResidentsPerVillage;
+    // Visitors use the side of the market facing their home village.
+    if (npc.courier && village != npc.homeVillage)
+        return {x + (npc.homeVillage < village ? -4 : 4), z + (slot % 2 ? 1 : -1)};
+
+    // Keep the crossroads open even when the whole village retreats.
+    return {x + 2 * (slot % 5 - 2), z + (slot < 5 ? -2 : 2)};
+}
+
 void RpgGame::TravelNpc(TownNpc &npc, float dt)
 {
     if (npc.destinationVillage < 0)
@@ -88,10 +101,11 @@ void RpgGame::TravelNpc(TownNpc &npc, float dt)
         npc.path.clear();
         npc.pathTimer = 0;
     }
-    const auto &destination = novel::Villages()[npc.destinationVillage];
-    // The road bends with the seeded village layout; path toward the real destination.
-    MoveNpc(npc, {destination.x, destination.z}, dt);
-    if (Distance(npc.position, {destination.x, destination.z}) < .45f)
+    const auto stop = VillageStop(npc, npc.destinationVillage);
+    MoveNpc(npc, stop, dt);
+    if (Distance(npc.position, {stop.x, stop.z}) <= 1.5f &&
+        novel::VillageAt(npc.position.x, npc.position.z) == npc.destinationVillage &&
+        LineOfSight({npc.position.x, npc.position.z}, stop))
     {
         npc.routineKey = -1;
         ++courierArrivals;
@@ -101,6 +115,7 @@ void RpgGame::TravelNpc(TownNpc &npc, float dt)
         npc.action = NpcAction::Work;
         npc.decisionTimer = 1;
         npc.path.clear();
+        npc.pathTimer = 0;
         npc.Remember("physical_village_arrival");
     }
 }

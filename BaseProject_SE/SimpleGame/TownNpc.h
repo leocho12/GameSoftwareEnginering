@@ -110,6 +110,7 @@ struct TownNpc
     std::deque<std::string> memory;
     std::vector<DollPoint> path;
     float pathTimer = 0;
+    float stalledTime = 0, waypointDistance = 0;
     int pathX = 9999, pathZ = 9999;
     int kills = 0, helped = 0;
     static bool InTown(float x, float z);

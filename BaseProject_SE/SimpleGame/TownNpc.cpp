@@ -5,7 +5,6 @@
 #include <cmath>
 #include <chrono>
 #include <fstream>
-#include <limits>
 #include <locale>
 #include <queue>
 
@@ -31,6 +30,127 @@ float Distance(DollPoint a, DollPoint b)
 WorldPoint Point(DollPoint p)
 {
     return {p.x, p.z};
+}
+
+constexpr float ResidentSpacing = .62f;
+constexpr float PlayerSpacing = .58f;
+constexpr float RepathDelay = .45f;
+
+bool ApproachesTooClose(WorldPoint from, WorldPoint to, WorldPoint other, float spacing)
+{
+    const float dx = to.x - other.x, dz = to.z - other.z;
+    const float distanceSq = dx * dx + dz * dz;
+    if (distanceSq >= spacing * spacing)
+        return false;
+
+    // Allow an actor already inside the clearance radius to move out.
+    const float oldX = from.x - other.x, oldZ = from.z - other.z;
+    return distanceSq <= oldX * oldX + oldZ * oldZ;
+}
+
+void PlanLocalPath(const RpgGame &game, TownNpc &npc, bool resident)
+{
+    constexpr int side = 40;
+    constexpr int start = side / 2 * side + side / 2;
+    const int ox = int(std::round(npc.position.x)) - side / 2;
+    const int oz = int(std::round(npc.position.z)) - side / 2;
+    const int tx = std::clamp(npc.pathX - ox, 0, side - 1);
+    const int tz = std::clamp(npc.pathZ - oz, 0, side - 1);
+    const int goal = tz * side + tx;
+    std::array<int, side * side> parent;
+    parent.fill(-1);
+    constexpr int blocked = -2;
+    if (resident)
+    {
+        // Rasterize nearby actors once per replan, never once per BFS node.
+        const auto occupy = [&](WorldPoint p)
+        {
+            const int x = int(std::round(p.x)) - ox;
+            const int z = int(std::round(p.z)) - oz;
+            if (x >= 0 && x < side && z >= 0 && z < side)
+                parent[z * side + x] = blocked;
+        };
+        occupy(game.player);
+        for (const auto &other : game.npcs)
+            if (&other != &npc && other.hp > 0)
+                occupy(Point(other.position));
+        if (npc.stalledTime >= RepathDelay && !npc.path.empty())
+            occupy(Point(npc.path.front()));
+    }
+    npc.path.clear();
+    npc.stalledTime = npc.waypointDistance = 0;
+    parent[start] = start;
+    const bool goalBlocked = parent[goal] == blocked || !game.Walkable(ox + tx, oz + tz);
+    const auto distanceSq = [&](int cell)
+    {
+        const int dx = cell % side - tx, dz = cell / side - tz;
+        return dx * dx + dz * dz;
+    };
+
+    // A moving target or a clamped long-distance waypoint can land on a blocked cell.
+    // Retain the closest reachable approach and retry the real destination later.
+    int best = start;
+    std::queue<int> pending;
+    pending.push(start);
+    while (!pending.empty())
+    {
+        const int at = pending.front();
+        pending.pop();
+        if (distanceSq(at) < distanceSq(best))
+            best = at;
+        if (best == goal || (goalBlocked && distanceSq(best) <= 1))
+            break;
+        for (int off : {1, -1, side, -side})
+        {
+            const int n = at + off;
+            if (n < 0 || n >= side * side || parent[n] != -1 ||
+                std::abs(n % side - at % side) + std::abs(n / side - at / side) != 1)
+                continue;
+            // At integer cell centers all four Fits corners map to this same cell.
+            if (!game.Walkable(ox + n % side, oz + n / side))
+            {
+                parent[n] = blocked;
+                continue;
+            }
+            parent[n] = at;
+            pending.push(n);
+        }
+    }
+    for (int at = best; at != start; at = parent[at])
+        npc.path.push_back({float(ox + at % side), float(oz + at / side)});
+    std::reverse(npc.path.begin(), npc.path.end());
+    if (best == start && !goalBlocked && start == goal && resident)
+        npc.path.push_back({float(ox + tx), float(oz + tz)});
+    else if (resident && best == start && goalBlocked && distanceSq(start) <= 1 &&
+             game.Walkable(ox + tx, oz + tz))
+    {
+        if (npc.action != NpcAction::Work)
+        {
+            // The rounded adjacent cell may still be outside interaction range.
+            npc.path.push_back(npc.goal);
+        }
+        else
+        {
+            // Break a two-way swap of adjacent workplaces. Only one resident yields.
+            for (const auto &other : game.npcs)
+            {
+                if (other.id >= npc.id || other.hp <= 0 || other.action != NpcAction::Work ||
+                    Distance(other.position, npc.goal) > .75f ||
+                    Distance(npc.position, other.routineGoal) > .75f)
+                    continue;
+                for (int off : {side, -side, 1, -1})
+                {
+                    const int n = start + off;
+                    const int x = ox + n % side, z = oz + n / side;
+                    if (parent[n] != blocked && game.Walkable(x, z))
+                    {
+                        npc.path.push_back({float(x), float(z)});
+                        return;
+                    }
+                }
+            }
+        }
+    }
 }
 }
 
@@ -274,7 +394,8 @@ void RpgGame::DecideNpc(TownNpc &npc)
         s[int(NpcAction::Attack)] = std::max(s[int(NpcAction::Attack)], 1.2f);
     if (respondingToAssault && npc.playerTarget && npc.ammo > 0)
         s[int(NpcAction::Attack)] = std::max(s[int(NpcAction::Attack)], 1.2f);
-    if (npc.enemyTarget >= 0 && (npc.role == NpcRole::Guard || npc.role == NpcRole::Hunter))
+    if (npc.enemyTarget >= 0 && npc.ammo > 0 &&
+        (npc.role == NpcRole::Guard || npc.role == NpcRole::Hunter))
     {
         const auto *threat = npc.mind.Find(NpcFact::Enemy, npc.enemyTarget, time);
         if (threat && TownNpc::InTown(threat->position.x, threat->position.z))
@@ -312,7 +433,7 @@ void RpgGame::DecideNpc(TownNpc &npc)
         npc.robberyTarget = -1;
     if (previousRobberyTarget != npc.robberyTarget)
         npc.robberyProgress = 0;
-    if (npc.role == NpcRole::Guard)
+    if (npc.role == NpcRole::Guard && npc.ammo > 0)
         for (const auto &entry : npc.mind.knowledge)
         {
             const auto &fact = entry.second;
@@ -380,8 +501,9 @@ void RpgGame::DecideNpc(TownNpc &npc)
 void RpgGame::MoveNpc(TownNpc &npc, WorldPoint target, float dt, bool profileNpc)
 {
     npc.goal = {target.x, target.z};
-    int tx = int(std::round(target.x)), tz = int(std::round(target.z));
-    if ((tx != npc.pathX || tz != npc.pathZ || npc.path.empty()) && npc.pathTimer <= 0)
+    const int tx = int(std::round(target.x)), tz = int(std::round(target.z));
+    const bool changed = tx != npc.pathX || tz != npc.pathZ;
+    if (npc.stalledTime >= RepathDelay || ((changed || npc.path.empty()) && npc.pathTimer <= 0))
     {
         CpuTimer pathTimer{profileNpc ? npcPathCpuMs : banditPathCpuMs};
         if (profileNpc)
@@ -391,110 +513,62 @@ void RpgGame::MoveNpc(TownNpc &npc, WorldPoint target, float dt, bool profileNpc
         npc.pathTimer = .75f;
         npc.pathX = tx;
         npc.pathZ = tz;
-        npc.path.clear();
-        // Bounded local BFS, separated from utility choice. Replans at most ~1.3 Hz.
-        constexpr int side = 40;
-        int ox = int(std::round(npc.position.x)) - side / 2,
-            oz = int(std::round(npc.position.z)) - side / 2;
-        tx = std::clamp(tx, ox, ox + side - 1);
-        tz = std::clamp(tz, oz, oz + side - 1);
-        if (!Fits({float(tx), float(tz)}))
-            return;
-        std::array<int, side * side> parent;
-        parent.fill(-1);
-        int start = side / 2 * side + side / 2, goal = (tz - oz) * side + tx - ox;
-        std::queue<int> queue;
-        queue.push(start);
-        parent[start] = start;
-        while (!queue.empty() && parent[goal] < 0)
-        {
-            int at = queue.front();
-            queue.pop();
-            for (int off : {1, -1, side, -side})
-            {
-                int n = at + off;
-                if (n < 0 || n >= side * side ||
-                    std::abs(n % side - at % side) + std::abs(n / side - at / side) != 1 ||
-                    parent[n] >= 0)
-                    continue;
-                if (!Fits({float(ox + n % side), float(oz + n / side)}))
-                    continue;
-                parent[n] = at;
-                queue.push(n);
-            }
-        }
-        if (parent[goal] >= 0)
-        {
-            for (int at = goal; at != start; at = parent[at])
-                npc.path.push_back({float(ox + at % side), float(oz + at / side)});
-            std::reverse(npc.path.begin(), npc.path.end());
-        }
+        PlanLocalPath(*this, npc, profileNpc);
     }
     if (npc.path.empty())
         return;
-    auto next = npc.path.front();
-    float d = Distance(npc.position, next);
+    const auto next = npc.path.front();
+    const float d = Distance(npc.position, next);
     if (d < .12f)
     {
         npc.path.erase(npc.path.begin());
+        npc.stalledTime = npc.waypointDistance = 0;
         return;
     }
-    auto p = Point(npc.position);
-    auto before = p;
-    float step = std::min(d, npc.walkSpeed * dt);
-    const float directionX = (next.x - p.x) / d;
-    const float directionZ = (next.z - p.z) / d;
-    // Try small sidesteps around occupied actor space before committing this frame's move.
-    const float turnAngles[] = {0, .35f, -.35f, .7f, -.7f, 1.05f, -1.05f, 1.4f, -1.4f};
-    float bestScore = std::numeric_limits<float>::max();
-    WorldPoint bestPosition{before.x, before.z};
-    bool foundPosition = false;
-    for (float angle : turnAngles)
+
+    const auto before = Point(npc.position);
+    const float step = std::min(d, npc.walkSpeed * dt);
+    const float directionX = (next.x - before.x) / d;
+    const float directionZ = (next.z - before.z) / d;
+    // Prefer forward motion. A tangential step lets approaching residents pass each other.
+    for (float angle : {0.0f, .35f, -.35f, .7f, -.7f, 1.05f, -1.05f, 1.58f, -1.58f})
     {
-        const float moveX = directionX * std::cos(angle) - directionZ * std::sin(angle);
-        const float moveZ = directionX * std::sin(angle) + directionZ * std::cos(angle);
-        WorldPoint candidate{before.x, before.z};
-        Move(candidate, moveX * step, moveZ * step);
-        if ((candidate.x == before.x && candidate.z == before.z) || !Fits(candidate))
+        const float c = std::cos(angle), s = std::sin(angle);
+        WorldPoint candidate = before;
+        Move(candidate,
+             (directionX * c - directionZ * s) * step,
+             (directionX * s + directionZ * c) * step);
+        if ((candidate.x == before.x && candidate.z == before.z) ||
+            ApproachesTooClose(before, candidate, player, PlayerSpacing))
             continue;
 
-        bool clear = true;
-        for (const auto &other : npcs)
+        const auto blocksMove = [&](const TownNpc &other)
         {
-            if (&other == &npc || other.hp <= 0)
-                continue;
-            const float oldDistance = std::hypot(before.x - other.position.x,
-                                                 before.z - other.position.z);
-            const float newDistance = std::hypot(candidate.x - other.position.x,
-                                                 candidate.z - other.position.z);
-            if (newDistance < .62f && (oldDistance >= .62f || newDistance <= oldDistance))
-            {
-                clear = false;
-                break;
-            }
-        }
-        const float oldPlayerDistance = std::hypot(before.x - player.x, before.z - player.z);
-        const float newPlayerDistance = std::hypot(candidate.x - player.x, candidate.z - player.z);
-        if (newPlayerDistance < .58f &&
-            (oldPlayerDistance >= .58f || newPlayerDistance <= oldPlayerDistance))
-            clear = false;
-        if (!clear)
+            return &other != &npc && other.hp > 0 &&
+                   ApproachesTooClose(before, candidate, Point(other.position), ResidentSpacing);
+        };
+        if (std::any_of(npcs.begin(), npcs.end(), blocksMove))
             continue;
 
-        const float score = std::hypot(next.x - candidate.x, next.z - candidate.z) +
-                            std::abs(angle) * .08f;
-        if (score < bestScore)
+        npc.position = {candidate.x, candidate.z};
+        npc.moving = true;
+        npc.mirror = candidate.x < before.x;
+        break;
+    }
+
+    // Compare against the best distance so oscillating steps cannot reset the timer.
+    if (profileNpc)
+    {
+        if (npc.waypointDistance == 0)
+            npc.waypointDistance = d;
+        npc.stalledTime += dt;
+        const float remaining = Distance(npc.position, next);
+        if (remaining < npc.waypointDistance - .05f)
         {
-            bestScore = score;
-            bestPosition = candidate;
-            foundPosition = true;
+            npc.waypointDistance = remaining;
+            npc.stalledTime = 0;
         }
     }
-    if (foundPosition)
-        npc.position = {bestPosition.x, bestPosition.z};
-    npc.moving = npc.position.x != before.x || npc.position.z != before.z;
-    if (npc.moving)
-        npc.mirror = npc.position.x < before.x;
 }
 
 void RpgGame::UpdateTown(float dt)
@@ -553,6 +627,9 @@ void RpgGame::UpdateTown(float dt)
                 npc.hostileUntil = 0;
                 npc.recovery = 0;
                 npc.path.clear();
+                npc.pathTimer = 0;
+                npc.routineKey = -1;
+                npc.decisionTimer = 0;
                 // Recovery is not physical travel; do not teleport remote news home.
                 npc.rumors.clear();
                 npc.mind.knowledge.clear();
@@ -583,9 +660,14 @@ void RpgGame::UpdateTown(float dt)
                 DecideNpc(npc);
                 npc.decisionTimer = .5f;
             }
-            if (npc.courier && npc.hp >= 35 && npc.enemyTarget < 0 && npc.criminalTarget < 0 &&
-                npc.robbedUntil <= time &&
-                (npc.destinationVillage >= 0 || npc.routine == NpcRoutine::Work))
+            const bool onRoute = npc.destinationVillage >= 0;
+            const bool routineStop = npc.action == NpcAction::Rest && npc.hp >= 60 &&
+                                     npc.ammo > 0 && npc.routine == NpcRoutine::Sleep;
+            const bool available = npc.action == NpcAction::Work ||
+                                   npc.action == NpcAction::Travel || (onRoute && routineStop);
+            if (npc.courier && available &&
+                npc.hp >= 35 && npc.enemyTarget < 0 && npc.robbedUntil <= time &&
+                (onRoute || npc.routine == NpcRoutine::Work))
             {
                 npc.travelWait -= dt;
                 if (npc.destinationVillage >= 0 || npc.travelWait <= 0)
@@ -597,37 +679,45 @@ void RpgGame::UpdateTown(float dt)
                 TravelNpc(npc, dt);
                 break;
             case NpcAction::Work:
-                if (!npc.courier || npc.travelWait <= 0 ||
-                    novel::VillageAt(npc.position.x, npc.position.z) == npc.homeVillage)
+                if (Distance(npc.position, npc.routineGoal) > .25f)
                     MoveNpc(npc, Point(npc.routineGoal), dt);
                 break;
             case NpcAction::Patrol:
             {
                 const DollPoint offsets[] = {{2, 0}, {0, 2}, {-2, 0}, {0, -2}};
                 auto o = offsets[npc.patrol % 4];
-                WorldPoint goal{npc.home.x + o.x, npc.home.z + o.z};
+                WorldPoint goal{std::round(npc.home.x + o.x), std::round(npc.home.z + o.z)};
                 if (!Fits(goal))
                 {
                     ++npc.patrol;
                     npc.path.clear();
                     break;
                 }
-                if (Distance(npc.position, {goal.x, goal.z}) < .3f)
+                if (Distance(npc.position, {goal.x, goal.z}) <= 1.1f)
                 {
                     ++npc.patrol;
                     npc.path.clear();
+                    npc.pathTimer = 0;
+                    break;
                 }
                 MoveNpc(npc, goal, dt);
                 break;
             }
             case NpcAction::Retreat:
-                MoveNpc(npc,
-                        {novel::Villages()[npc.homeVillage].x,
-                         novel::Villages()[npc.homeVillage].z},
-                        dt);
+            {
+                const int local = novel::VillageAt(npc.position.x, npc.position.z);
+                const auto shelter = VillageStop(npc, local >= 0 ? local : npc.homeVillage);
+                if (Distance(npc.position, {shelter.x, shelter.z}) > 1.5f)
+                    MoveNpc(npc, shelter, dt);
+                else if (npc.hp < 80)
+                {
+                    // Critical health forces retreat, so recovery must be possible here too.
+                    npc.hp = std::min(80.0f, npc.hp + 5 * dt);
+                }
                 break;
+            }
             case NpcAction::Rest:
-                if (Distance(npc.position, npc.routineGoal) > 1)
+                if (Distance(npc.position, npc.routineGoal) > 1.2f)
                     MoveNpc(npc, Point(npc.routineGoal), dt);
                 else
                 {
@@ -829,11 +919,10 @@ void RpgGame::UpdateTown(float dt)
                     }
                     break;
                 }
-                if (Distance(npc.position, npc.goal) > 5)
+                if (Distance(npc.position, {target.x, target.z}) > 5 ||
+                    !LineOfSight(Point(npc.position), target))
                     MoveNpc(npc, Point(npc.goal), dt);
-                else if (npc.cooldown == 0 && npc.ammo > 0 &&
-                         Distance(npc.position, {target.x, target.z}) <= 5 &&
-                         LineOfSight(Point(npc.position), target))
+                else if (npc.cooldown == 0 && npc.ammo > 0)
                 {
                     --npc.ammo;
                     npc.attackStarted = time;
@@ -1131,6 +1220,8 @@ void RpgGame::LogNpc(const TownNpc &npc, const char *event) const
            << ",\"time_s\":" << time << ",\"npc_id\":" << npc.id << ",\"role\":\""
            << TownNpc::RoleName(npc.role) << "\",\"action\":\"" << TownNpc::ActionName(npc.action)
            << "\",\"state\":" << int(npc.state) << ",\"hp\":" << npc.hp
+           << ",\"x\":" << npc.position.x << ",\"z\":" << npc.position.z
+           << ",\"path_nodes\":" << npc.path.size() << ",\"stalled_s\":" << npc.stalledTime
            << ",\"wallet_silver\":" << npc.silver << ",\"robbery_target\":" << npc.robberyTarget
            << ",\"criminal_target\":" << npc.criminalTarget
            << ",\"enemy_target\":" << npc.enemyTarget << ",\"ally_target\":" << npc.allyTarget

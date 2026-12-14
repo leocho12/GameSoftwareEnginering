@@ -433,23 +433,37 @@ void RpgGame::UpdateNpcRoutine(TownNpc &npc)
                                        : NpcRoutine::Work;
     npc.serviceOpen = npc.routine == NpcRoutine::Work;
     int currentVillage = novel::VillageAt(npc.position.x, npc.position.z);
-    int routineVillage =
-        npc.routine != NpcRoutine::Work && currentVillage >= 0 ? currentVillage : npc.homeVillage;
+    const bool visiting = npc.courier && npc.destinationVillage < 0 && currentVillage >= 0 &&
+                          currentVillage != npc.homeVillage;
+    const int routineVillage = currentVillage >= 0 ? currentVillage : npc.homeVillage;
     const auto &village = novel::Villages()[routineVillage];
-    WorldPoint desired = npc.routine == NpcRoutine::Sleep  ? WorldPoint{village.x - 5, 7}
-                         : npc.routine == NpcRoutine::Meal ? WorldPoint{village.x + 1, 7}
-                                                           : WorldPoint{npc.home.x, npc.home.z};
-    // Give each resident one stable activity slot so routines do not pull them into one point.
-    const int villageSlot = npc.id % novel::ResidentsPerVillage;
-    desired.x += (float(villageSlot % 5) - 2.0f) * .75f;
-    desired.z += float(villageSlot / 5) * .75f;
+    WorldPoint desired{npc.home.x, npc.home.z};
+    if (npc.routine != NpcRoutine::Work)
+    {
+        // Use distinct navigation cells in front of the local inn and dining hall.
+        const int slot = npc.id % novel::ResidentsPerVillage;
+        const float offset = npc.routine == NpcRoutine::Sleep ? -5.0f : 1.0f;
+        desired = {village.x + offset + (slot % 5 - 2), village.z + 3 + slot / 5};
+    }
+    else if (visiting)
+        desired = VillageStop(npc, routineVillage);
+
+    desired.x = std::round(desired.x);
+    desired.z = std::round(desired.z);
     npc.routineGoal = npc.home;
     for (int radius = 0; radius <= 3; ++radius)
         for (int dx = -radius; dx <= radius; ++dx)
             for (int dz = -radius; dz <= radius; ++dz)
             {
                 WorldPoint candidate{desired.x + dx, desired.z + dz};
-                if (Fits(candidate))
+                if (std::max(std::abs(dx), std::abs(dz)) != radius || !Fits(candidate))
+                    continue;
+                const bool reserved = std::any_of(npcs.begin(), npcs.end(), [&](const TownNpc &n)
+                {
+                    return n.id != npc.id && n.routineKey == key && n.hp > 0 &&
+                           n.routineGoal.x == candidate.x && n.routineGoal.z == candidate.z;
+                });
+                if (!reserved)
                 {
                     npc.routineGoal = {candidate.x, candidate.z};
                     return;

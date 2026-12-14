@@ -210,6 +210,7 @@ class RpgGame
     void UpdateExpedition(float dt, float movedDistance, bool sprinting);
     void UpdateRescue(float dt);
     void UpdateNpcRoutine(TownNpc &npc);
+    WorldPoint VillageStop(const TownNpc &npc, int village) const;
     bool RescueDialogue(TownNpc &npc, int choice);
     bool BeginEscort();
     void LearnRescueClue(int clue);
