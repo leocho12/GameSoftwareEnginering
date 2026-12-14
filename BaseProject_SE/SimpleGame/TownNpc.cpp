@@ -5,6 +5,7 @@
 #include <cmath>
 #include <chrono>
 #include <fstream>
+#include <limits>
 #include <locale>
 #include <queue>
 
@@ -435,11 +436,59 @@ void RpgGame::MoveNpc(TownNpc &npc, WorldPoint target, float dt, bool profileNpc
     auto p = Point(npc.position);
     auto before = p;
     float step = std::min(d, npc.walkSpeed * dt);
-    Move(p, (next.x - p.x) / d * step, (next.z - p.z) / d * step);
-    npc.position = {p.x, p.z};
-    npc.moving = p.x != before.x || p.z != before.z;
+    const float directionX = (next.x - p.x) / d;
+    const float directionZ = (next.z - p.z) / d;
+    // Try small sidesteps around occupied actor space before committing this frame's move.
+    const float turnAngles[] = {0, .35f, -.35f, .7f, -.7f, 1.05f, -1.05f, 1.4f, -1.4f};
+    float bestScore = std::numeric_limits<float>::max();
+    WorldPoint bestPosition{before.x, before.z};
+    bool foundPosition = false;
+    for (float angle : turnAngles)
+    {
+        const float moveX = directionX * std::cos(angle) - directionZ * std::sin(angle);
+        const float moveZ = directionX * std::sin(angle) + directionZ * std::cos(angle);
+        WorldPoint candidate{before.x, before.z};
+        Move(candidate, moveX * step, moveZ * step);
+        if ((candidate.x == before.x && candidate.z == before.z) || !Fits(candidate))
+            continue;
+
+        bool clear = true;
+        for (const auto &other : npcs)
+        {
+            if (&other == &npc || other.hp <= 0)
+                continue;
+            const float oldDistance = std::hypot(before.x - other.position.x,
+                                                 before.z - other.position.z);
+            const float newDistance = std::hypot(candidate.x - other.position.x,
+                                                 candidate.z - other.position.z);
+            if (newDistance < .62f && (oldDistance >= .62f || newDistance <= oldDistance))
+            {
+                clear = false;
+                break;
+            }
+        }
+        const float oldPlayerDistance = std::hypot(before.x - player.x, before.z - player.z);
+        const float newPlayerDistance = std::hypot(candidate.x - player.x, candidate.z - player.z);
+        if (newPlayerDistance < .58f &&
+            (oldPlayerDistance >= .58f || newPlayerDistance <= oldPlayerDistance))
+            clear = false;
+        if (!clear)
+            continue;
+
+        const float score = std::hypot(next.x - candidate.x, next.z - candidate.z) +
+                            std::abs(angle) * .08f;
+        if (score < bestScore)
+        {
+            bestScore = score;
+            bestPosition = candidate;
+            foundPosition = true;
+        }
+    }
+    if (foundPosition)
+        npc.position = {bestPosition.x, bestPosition.z};
+    npc.moving = npc.position.x != before.x || npc.position.z != before.z;
     if (npc.moving)
-        npc.mirror = p.x < before.x;
+        npc.mirror = npc.position.x < before.x;
 }
 
 void RpgGame::UpdateTown(float dt)

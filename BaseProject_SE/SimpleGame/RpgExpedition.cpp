@@ -439,9 +439,10 @@ void RpgGame::UpdateNpcRoutine(TownNpc &npc)
     WorldPoint desired = npc.routine == NpcRoutine::Sleep  ? WorldPoint{village.x - 5, 7}
                          : npc.routine == NpcRoutine::Meal ? WorldPoint{village.x + 1, 7}
                                                            : WorldPoint{npc.home.x, npc.home.z};
-    // One stable, walkable activity slot per resident. Movement still uses the existing path owner.
-    desired.x += float(npc.id % 3) - 1;
-    desired.z += float((npc.id / 3) % 2);
+    // Give each resident one stable activity slot so routines do not pull them into one point.
+    const int villageSlot = npc.id % novel::ResidentsPerVillage;
+    desired.x += (float(villageSlot % 5) - 2.0f) * .75f;
+    desired.z += float(villageSlot / 5) * .75f;
     npc.routineGoal = npc.home;
     for (int radius = 0; radius <= 3; ++radius)
         for (int dx = -radius; dx <= radius; ++dx)
