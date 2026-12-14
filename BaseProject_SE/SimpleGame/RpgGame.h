@@ -181,6 +181,7 @@ class RpgGame
     std::array<bool, 256> keys{};
     bool firing = false, paused = false, inventory = false, moving = false;
     int hp = 100;
+    int karma = 100;
     int potions = 3, silver = 0, kills = 0;
     int itemsCollected = 0;
     std::vector<BanditGroup> banditGroups;

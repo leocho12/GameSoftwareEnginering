@@ -125,6 +125,7 @@ void RpgGame::Reset(uint32_t newSeed)
     player = {startingVillage.x, startingVillage.z};
     aim = {startingVillage.x + 1, startingVillage.z};
     hp = 100;
+    karma = 100;
     playerMoveSpeed = novel::PlayerSpeed;
     potions = 3;
     silver = 10;
@@ -265,6 +266,7 @@ void RpgGame::Attack(bool heavy)
         }
     }
     WorldPoint end{player.x + dx * 6, player.z + dz * 6};
+    int karmaLoss = 0;
     if (npcTarget >= 0)
     {
         auto &npc = npcs[npcTarget];
@@ -276,6 +278,23 @@ void RpgGame::Attack(bool heavy)
         npc.hostileUntil = time + 45;
         npc.decisionTimer = 0;
         npc.Remember("attacked_by_player");
+        if (npc.role == NpcRole::Guard)
+        {
+            karmaLoss = std::min(15, karma);
+            karma -= karmaLoss;
+            npc.playerAssaultUntil = time + 45;
+            npc.mind.Observe({NpcFact::Commander,
+                              -1,
+                              npc.id,
+                              {player.x, player.z},
+                              float(hp),
+                              1,
+                              time,
+                              true,
+                              true});
+            npc.goal = {player.x, player.z};
+            npc.decisionTimer = 0;
+        }
         if (npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully)
         {
             npc.serviceCooldown = 0;
@@ -304,13 +323,27 @@ void RpgGame::Attack(bool heavy)
                 {
                     observer.hostile = true;
                     observer.hostileUntil = time + 45;
+                    if (observer.role == NpcRole::Guard || observer.role == NpcRole::Hunter)
+                    {
+                        observer.playerAssaultUntil = time + 45;
+                        observer.mind.Observe({NpcFact::Commander,
+                                               -1,
+                                               observer.id,
+                                               {player.x, player.z},
+                                               float(hp),
+                                               1,
+                                               time,
+                                               true,
+                                               true});
+                    }
                     observer.decisionTimer = 0;
                     observer.Remember("witnessed_player_assault");
                     ++witnesses;
                 }
             AddLocalRumor({npc.position.x, npc.position.z}, "주민을 공격한 모험가를 경비가 찾고 있다.", -1);
-            Notify(witnesses > 0 ? "주민 공격을 목격한 경비가 적대했습니다."
-                                 : "주민이 공격받았습니다. 주변에 소란이 퍼집니다.");
+            if (npc.role != NpcRole::Guard)
+                Notify(witnesses > 0 ? "주민 공격을 목격한 경비가 적대했습니다."
+                                     : "주민이 공격받았습니다. 주변에 소란이 퍼집니다.");
         }
         if (npc.hp == 0)
         {
@@ -322,6 +355,15 @@ void RpgGame::Attack(bool heavy)
             if (drops.size() > 128)
                 drops.erase(drops.begin());
             Notify("NPC를 쓰러뜨렸습니다.");
+        }
+        if (npc.role == NpcRole::Guard)
+        {
+            const bool crossedWaryThreshold = karmaLoss > 0 && karma <= 50 && karma + karmaLoss > 50;
+            if (crossedWaryThreshold)
+                Notify("카르마가 절반 이하입니다. 시야에 든 주민들이 경계합니다.");
+            else
+                Notify("경비를 공격했습니다. 카르마 -" + std::to_string(karmaLoss) +
+                       " · 주변 경비가 반격합니다.");
         }
     }
     else if (target >= 0)

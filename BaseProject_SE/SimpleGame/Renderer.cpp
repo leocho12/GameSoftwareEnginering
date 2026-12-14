@@ -592,13 +592,24 @@ void Renderer::Actors(const RpgGame &game)
             }
             const bool guardingPlayer = index == -1 && game.guarding;
             const bool dodgingPlayer = index == -1 && game.dodgeTimer > 0;
+            const bool waryNpc = index < -1 && game.npcs[-2 - index].waryOfPlayer;
             Ring(point.x,
                  .035f,
                  point.z,
                  .32f,
-                 index >= 0 ? 1.0f : guardingPlayer ? .2f : dodgingPlayer ? 1.0f : .4f,
-                 index >= 0 ? .35f : guardingPlayer ? .8f : dodgingPlayer ? .78f : .8f,
-                 index >= 0 ? .35f : guardingPlayer || dodgingPlayer ? 1.0f : .35f);
+                 index >= 0 ? 1.0f
+                             : guardingPlayer ? .2f
+                             : dodgingPlayer || waryNpc ? 1.0f
+                                                        : .4f,
+                 index >= 0 ? .35f
+                             : guardingPlayer ? .8f
+                             : dodgingPlayer ? .78f
+                             : waryNpc       ? .65f
+                                             : .8f,
+                 index >= 0 ? .35f
+                             : guardingPlayer || dodgingPlayer ? 1.0f
+                             : waryNpc                           ? .12f
+                                                                : .35f);
             Line(point.x - .3f,
                  1.75f,
                  point.z + .27f,
@@ -861,6 +872,13 @@ void Renderer::Hud(const RpgGame &game)
          "식량 " + std::to_string(state.rations) + " · 식수 " + std::to_string(state.water) +
              " · 은화 " + std::to_string(game.silver),
          13);
+    Text(850,
+         98,
+         "카르마 " + std::to_string(game.karma) + " / 100",
+         12,
+         game.karma > 50 ? .72f : 1.0f,
+         game.karma > 50 ? .83f : .56f,
+         game.karma > 50 ? .72f : .28f);
     Text(1120,
          12,
          "FPS " + std::to_string(int(std::round(framesPerSecond))),

@@ -89,6 +89,8 @@ struct TownNpc
     float defenseUntil = 0;
     bool hostile = false, moving = false, playerTarget = false;
     float hostileUntil = 0;
+    float playerAssaultUntil = 0;
+    bool waryOfPlayer = false;
     bool mirror = false;
     float attackStarted = -100;
     float decisionLogAt = 0;

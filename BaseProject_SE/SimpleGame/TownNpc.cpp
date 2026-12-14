@@ -244,9 +244,12 @@ void RpgGame::DecideNpc(TownNpc &npc)
     const auto *commander = npc.mind.Find(NpcFact::Commander, -1, time);
     const bool villain = npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully;
     const bool retaliatingInTown = villain && npc.hostile && commander;
+    const bool respondingToAssault =
+        npc.playerAssaultUntil > time && commander &&
+        (npc.role == NpcRole::Guard || npc.role == NpcRole::Hunter);
     npc.playerTarget = npc.serviceCooldown <= 0 && (villain || npc.hostile) && commander &&
                        (!TownNpc::InTown(commander->position.x, commander->position.z) ||
-                        retaliatingInTown) &&
+                        retaliatingInTown || respondingToAssault) &&
                        Distance(npc.position, commander->position) < 6;
     float danger = (npc.enemyTarget >= 0 ? 1 - enemyDistance / 12 : 0) + (1 - npc.hp / 100);
     const auto &t = npc.traits;
@@ -268,6 +271,8 @@ void RpgGame::DecideNpc(TownNpc &npc)
         s[int(NpcAction::Attack)] =
             npc.ammo > 0 ? t.aggression * .7f + t.riskTolerance * .2f - danger * .1f : -1;
     if (villain && npc.defenseTarget >= 0 && npc.defenseUntil > time && npc.ammo > 0)
+        s[int(NpcAction::Attack)] = std::max(s[int(NpcAction::Attack)], 1.2f);
+    if (respondingToAssault && npc.playerTarget && npc.ammo > 0)
         s[int(NpcAction::Attack)] = std::max(s[int(NpcAction::Attack)], 1.2f);
     if (npc.enemyTarget >= 0 && (npc.role == NpcRole::Guard || npc.role == NpcRole::Hunter))
     {
@@ -357,6 +362,7 @@ void RpgGame::DecideNpc(TownNpc &npc)
                 : next == NpcAction::Retreat                     ? NpcState::Retreat
                 : next == NpcAction::Rob || next == NpcAction::Fraud || npc.enemyTarget >= 0
                     ? NpcState::Alert
+                : npc.waryOfPlayer                              ? NpcState::Alert
                                                                  : NpcState::Idle;
     npc.action = next;
     if (next != NpcAction::Rob && next != NpcAction::Fraud)
@@ -784,8 +790,12 @@ void RpgGame::UpdateTown(float dt)
                 }
                 const bool defendingVillain =
                     (npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully) && npc.hostile;
+                const bool respondingToAssault =
+                    npc.playerAssaultUntil > time &&
+                    (npc.role == NpcRole::Guard || npc.role == NpcRole::Hunter);
                 if (npc.playerTarget &&
-                    ((TownNpc::InTown(player.x, player.z) && !defendingVillain) ||
+                    ((TownNpc::InTown(player.x, player.z) && !defendingVillain &&
+                      !respondingToAssault) ||
                      npc.serviceCooldown > 0))
                 {
                     npc.attackTelegraph = false;

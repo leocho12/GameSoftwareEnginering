@@ -127,6 +127,7 @@ void Renderer::TownHud(const RpgGame &game)
                       : npc.action == NpcAction::Fraud ? " · 사기 행각 중"
                       : npc.action == NpcAction::Rob ? " · 약탈 중"
                       : npc.criminalUntil > game.time ? " · 범죄 수배 중"
+                      : npc.waryOfPlayer ? " · 플레이어 경계"
                                                       : ""),
                  12,
                  .9f,

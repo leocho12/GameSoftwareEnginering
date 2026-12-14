@@ -19,6 +19,12 @@ bool CanCommunicate(const TownNpc &a, const TownNpc &b, bool radio)
 
 void RpgGame::PerceiveNpc(TownNpc &npc)
 {
+    const float distanceToPlayer = Distance(npc.position, {player.x, player.z});
+    npc.waryOfPlayer = karma <= 50 && distanceToPlayer <= 10 &&
+                       LineOfSight({npc.position.x, npc.position.z}, player);
+    if (npc.waryOfPlayer)
+        npc.mirror = player.x < npc.position.x;
+
     for (int i = 0; i < int(enemies.size()); ++i)
     {
         const auto &e = enemies[i];
