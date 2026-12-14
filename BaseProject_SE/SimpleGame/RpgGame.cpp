@@ -276,6 +276,21 @@ void RpgGame::Attack(bool heavy)
         npc.hostileUntil = time + 45;
         npc.decisionTimer = 0;
         npc.Remember("attacked_by_player");
+        if (npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully)
+        {
+            npc.serviceCooldown = 0;
+            npc.mind.Observe({NpcFact::Commander,
+                              -1,
+                              npc.id,
+                              {player.x, player.z},
+                              float(hp),
+                              1,
+                              time,
+                              true,
+                              true});
+            npc.goal = {player.x, player.z};
+            npc.decisionTimer = 0;
+        }
         if (wasPeaceful)
         {
             int witnesses = 0;

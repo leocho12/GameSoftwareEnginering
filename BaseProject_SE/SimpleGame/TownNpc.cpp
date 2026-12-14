@@ -222,6 +222,8 @@ void RpgGame::DecideNpc(TownNpc &npc)
     ++npcDecisions;
     npc.enemyTarget = npc.allyTarget = npc.criminalTarget = -1;
     npc.playerTarget = false;
+    if (npc.defenseUntil <= time)
+        npc.defenseTarget = -1;
     float enemyDistance = 12;
     for (const auto &entry : npc.mind.knowledge)
     {
@@ -239,9 +241,11 @@ void RpgGame::DecideNpc(TownNpc &npc)
         npc.mind.Find(NpcFact::Ally, npc.mind.assignedPatient, time))
         npc.allyTarget = npc.mind.assignedPatient;
     const auto *commander = npc.mind.Find(NpcFact::Commander, -1, time);
-    npc.playerTarget = npc.serviceCooldown <= 0 && (npc.role == NpcRole::Outlaw || npc.hostile) &&
-                       commander &&
-                       !TownNpc::InTown(commander->position.x, commander->position.z) &&
+    const bool villain = npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully;
+    const bool retaliatingInTown = villain && npc.hostile && commander;
+    npc.playerTarget = npc.serviceCooldown <= 0 && (villain || npc.hostile) && commander &&
+                       (!TownNpc::InTown(commander->position.x, commander->position.z) ||
+                        retaliatingInTown) &&
                        Distance(npc.position, commander->position) < 6;
     float danger = (npc.enemyTarget >= 0 ? 1 - enemyDistance / 12 : 0) + (1 - npc.hp / 100);
     const auto &t = npc.traits;
@@ -262,6 +266,8 @@ void RpgGame::DecideNpc(TownNpc &npc)
     if (npc.enemyTarget >= 0 || npc.playerTarget)
         s[int(NpcAction::Attack)] =
             npc.ammo > 0 ? t.aggression * .7f + t.riskTolerance * .2f - danger * .1f : -1;
+    if (villain && npc.defenseTarget >= 0 && npc.defenseUntil > time && npc.ammo > 0)
+        s[int(NpcAction::Attack)] = std::max(s[int(NpcAction::Attack)], 1.2f);
     if (npc.enemyTarget >= 0 && (npc.role == NpcRole::Guard || npc.role == NpcRole::Hunter))
     {
         const auto *threat = npc.mind.Find(NpcFact::Enemy, npc.enemyTarget, time);
@@ -637,6 +643,37 @@ void RpgGame::UpdateTown(float dt)
                 break;
             case NpcAction::Attack:
             {
+                if (npc.defenseTarget >= 0 && npc.defenseUntil > time)
+                {
+                    auto attacker = std::find_if(npcs.begin(),
+                                                 npcs.end(),
+                                                 [&](const TownNpc &candidate)
+                                                 {
+                                                     return candidate.id == npc.defenseTarget;
+                                                 });
+                    if (attacker == npcs.end() || attacker->hp <= 0)
+                    {
+                        npc.defenseTarget = -1;
+                        npc.decisionTimer = 0;
+                        break;
+                    }
+                    const WorldPoint target{attacker->position.x, attacker->position.z};
+                    if (Distance(npc.position, attacker->position) > 5 ||
+                        !LineOfSight(Point(npc.position), target))
+                        MoveNpc(npc, target, dt);
+                    else if (npc.cooldown == 0 && npc.ammo > 0)
+                    {
+                        --npc.ammo;
+                        npc.cooldown = .9f;
+                        npc.attackStarted = time;
+                        shots.push_back({Point(npc.position), target, .22f, true, true, true});
+                        attacker->hp = std::max(0.0f, attacker->hp - 12);
+                        attacker->decisionTimer = 0;
+                        npc.Remember("retaliated_against_guard");
+                        LogNpc(npc, "villain_retaliated_against_guard");
+                    }
+                    break;
+                }
                 if (npc.criminalTarget >= 0)
                 {
                     auto found = std::find_if(npcs.begin(),
@@ -663,6 +700,16 @@ void RpgGame::UpdateTown(float dt)
                         found->hp = std::max(0.0f, found->hp - 12);
                         found->robberyProgress = 0;
                         found->decisionTimer = 0;
+                        if (found->role == NpcRole::Outlaw || found->role == NpcRole::Bully)
+                        {
+                            found->hostile = true;
+                            found->hostileUntil = std::max(found->hostileUntil, time + 20);
+                            found->defenseTarget = npc.id;
+                            found->defenseUntil = time + 12;
+                            found->goal = {npc.position.x, npc.position.z};
+                            found->decisionTimer = 0;
+                            found->Remember("guard_attacked_me");
+                        }
                         if (found->hp == 0)
                         {
                             RecoverStolenGoods(*found);
@@ -686,8 +733,11 @@ void RpgGame::UpdateTown(float dt)
                         break;
                     target = enemies[npc.enemyTarget].position;
                 }
+                const bool defendingVillain =
+                    (npc.role == NpcRole::Outlaw || npc.role == NpcRole::Bully) && npc.hostile;
                 if (npc.playerTarget &&
-                    (TownNpc::InTown(player.x, player.z) || npc.serviceCooldown > 0))
+                    ((TownNpc::InTown(player.x, player.z) && !defendingVillain) ||
+                     npc.serviceCooldown > 0))
                 {
                     npc.attackTelegraph = false;
                     npc.attackWindup = 0;

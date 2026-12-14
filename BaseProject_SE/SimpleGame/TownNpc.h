@@ -85,6 +85,8 @@ struct TownNpc
     float attackWindup = 0, stunTimer = 0;
     bool attackTelegraph = false;
     int ammo = 8, enemyTarget = -1, allyTarget = -1, patrol = 0;
+    int defenseTarget = -1;
+    float defenseUntil = 0;
     bool hostile = false, moving = false, playerTarget = false;
     float hostileUntil = 0;
     bool mirror = false;
