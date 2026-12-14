@@ -136,6 +136,7 @@ void RpgGame::Reset(uint32_t newSeed)
     attackLock = dodgeTimer = dodgeCooldown = parryWindow = comboTimer = 0;
     dodgeDirectionX = dodgeDirectionZ = 0;
     comboStep = successfulDodges = successfulParries = 0;
+    parryFlash = dodgeFlash = 0;
     guarding = lastAttackHeavy = false;
     paused = inventory = moving = false;
     ClearInput();
@@ -332,7 +333,7 @@ void RpgGame::Attack(bool heavy)
             }
         }
     }
-    shots.push_back({player, end, .12f});
+    shots.push_back({player, end, .22f, target >= 0 || npcTarget >= 0, heavy});
 }
 
 bool RpgGame::Dodge()
@@ -402,6 +403,7 @@ void RpgGame::ReceiveCombatHit(int damage, RpgEnemy *attacker, TownNpc *attacker
     if (dodgeTimer > 0)
     {
         ++successfulDodges;
+        dodgeFlash = .35f;
         if (attacker)
             attacker->decisionTimer = 0;
         return;
@@ -411,6 +413,7 @@ void RpgGame::ReceiveCombatHit(int damage, RpgEnemy *attacker, TownNpc *attacker
         if (parryWindow > 0 && expeditionState.needs.SpendStamina(8))
         {
             ++successfulParries;
+            parryFlash = .62f;
             if (attacker)
             {
                 attacker->stunTimer = std::max(attacker->stunTimer, 1.25f);
@@ -444,6 +447,8 @@ void RpgGame::ReceiveCombatHit(int damage, RpgEnemy *attacker, TownNpc *attacker
     }
     hp = std::max(0, hp - std::max(1, damage - Defense()));
     hurt = .2f;
+    parryFlash = 0;
+    dodgeFlash = 0;
     EmitNoise(player, damage >= 10 ? 14.0f : 8.0f);
     if (hp == 0)
     {
@@ -539,6 +544,8 @@ void RpgGame::Step(float dt)
     parryWindow = std::max(0.0f, parryWindow - dt);
     comboTimer = std::max(0.0f, comboTimer - dt);
     hurt = std::max(0.0f, hurt - dt);
+    parryFlash = std::max(0.0f, parryFlash - dt);
+    dodgeFlash = std::max(0.0f, dodgeFlash - dt);
     messageTime = std::max(0.0f, messageTime - dt);
     if (messageTime == 0)
         message.clear();

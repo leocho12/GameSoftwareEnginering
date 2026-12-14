@@ -177,6 +177,67 @@ void Renderer::Ring(float x, float y, float z, float radius, float r, float g, f
     glEnd();
 }
 
+void Renderer::Telegraph(WorldPoint origin,
+                         WorldPoint target,
+                         float range,
+                         float halfWidth,
+                         float progress,
+                         bool heavy)
+{
+    float dx = target.x - origin.x;
+    float dz = target.z - origin.z;
+    const float length = std::max(.01f, std::hypot(dx, dz));
+    dx /= length;
+    dz /= length;
+
+    const float pulse = .82f + .18f * std::sin(progress * 18.0f);
+    const float r = 1.0f;
+    const float g = heavy ? .28f : .12f;
+    const float b = heavy ? .04f : .08f;
+    const float alpha = .38f * pulse;
+    const float baseAngle = std::atan2(dz, dx);
+    constexpr int segments = 14;
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glBegin(GL_TRIANGLE_FAN);
+    glColor4f(r, g, b, alpha * .7f);
+    glVertex3f(origin.x, .075f, origin.z);
+    glColor4f(r, g, b, alpha * .34f);
+    for (int i = 0; i <= segments; ++i)
+    {
+        const float angle = baseAngle - halfWidth + 2.0f * halfWidth * i / segments;
+        glVertex3f(origin.x + std::cos(angle) * range,
+                   .075f,
+                   origin.z + std::sin(angle) * range);
+    }
+    glEnd();
+
+    glLineWidth(2.0f);
+    glColor4f(1.0f, heavy ? .48f : .24f, .12f, .88f * pulse);
+    glBegin(GL_LINE_STRIP);
+    for (int i = 0; i <= segments; ++i)
+    {
+        const float angle = baseAngle - halfWidth + 2.0f * halfWidth * i / segments;
+        glVertex3f(origin.x + std::cos(angle) * range,
+                   .08f,
+                   origin.z + std::sin(angle) * range);
+    }
+    glEnd();
+    glBegin(GL_LINES);
+    glVertex3f(origin.x, .08f, origin.z);
+    glVertex3f(origin.x + std::cos(baseAngle - halfWidth) * range, .08f,
+               origin.z + std::sin(baseAngle - halfWidth) * range);
+    glVertex3f(origin.x, .08f, origin.z);
+    glVertex3f(origin.x + std::cos(baseAngle + halfWidth) * range, .08f,
+               origin.z + std::sin(baseAngle + halfWidth) * range);
+    glEnd();
+    glLineWidth(1.0f);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+}
+
 void Renderer::Sprite(float x,
                       float y,
                       float z,
@@ -505,7 +566,30 @@ void Renderer::Actors(const RpgGame &game)
                                              ? game.npcs[-2 - index].attackTelegraph
                                              : index >= 0 ? game.enemies[index].attackTelegraph : false;
             if (attackTelegraph)
-                Ring(point.x, .055f, point.z, .72f, 1.0f, .16f, .08f);
+            {
+                const bool banditCharge = index < -1 &&
+                                          (game.npcs[-2 - index].role == NpcRole::Outlaw ||
+                                           game.npcs[-2 - index].role == NpcRole::Bully);
+                const bool heavy = index < -1
+                                       ? banditCharge
+                                       : game.enemies[index].appearance == 0 ||
+                                             game.enemies[index].appearance == 3;
+                const float windup = index < -1 ? game.npcs[-2 - index].attackWindup
+                                                : game.enemies[index].attackWindup;
+                const float maxWindup = index < -1 ? (banditCharge ? .9f : .48f)
+                                                   : (heavy ? .82f : .56f);
+                const float range = index < -1 ? (banditCharge ? 1.8f : 5.0f)
+                                    : game.enemies[index].appearance == 1 ? 1.45f
+                                    : heavy ? 1.15f
+                                            : .95f;
+                const float halfWidth = index < -1 && !banditCharge ? .14f
+                                        : heavy ? .72f
+                                                : .5f;
+                const float progress = std::clamp(1.0f - windup / maxWindup,
+                                                  0.0f,
+                                                  1.0f);
+                Telegraph(point, game.player, range, halfWidth, progress, heavy);
+            }
             const bool guardingPlayer = index == -1 && game.guarding;
             const bool dodgingPlayer = index == -1 && game.dodgeTimer > 0;
             Ring(point.x,
@@ -555,10 +639,79 @@ void Renderer::Actors(const RpgGame &game)
                  drop.clue ? .24f : .3f);
         Ring(p.x, .04f, p.z, drop.clue ? .5f : .3f, .95f, .8f, .3f);
     }
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
     Ring(game.aim.x, .04f, game.aim.z, .22f, 1, .8f, .3f);
     for (const auto &shot : game.shots)
-        Line(shot.from.x, .9f, shot.from.z, shot.to.x, .9f, shot.to.z, 1, .8f, .3f);
+    {
+        const float dx = shot.to.x - shot.from.x;
+        const float dz = shot.to.z - shot.from.z;
+        const float distance = std::max(.01f, std::hypot(dx, dz));
+        const float directionX = dx / distance, directionZ = dz / distance;
+        if (shot.projectile)
+        {
+            const float fade = std::clamp(shot.life / .22f, 0.0f, 1.0f);
+            Line(shot.from.x, .9f, shot.from.z, shot.to.x, .9f, shot.to.z,
+                 .95f, .72f, .32f, fade);
+            if (shot.hit)
+                Ring(shot.to.x, .09f, shot.to.z, .24f, 1.0f, .75f, .26f, fade);
+            continue;
+        }
+        const float reach = shot.hit ? distance : std::min(distance, shot.heavy ? 1.25f : .9f);
+        const float centerX = shot.from.x + directionX * reach;
+        const float centerZ = shot.from.z + directionZ * reach;
+        const float sideX = -directionZ * (shot.heavy ? .42f : .3f);
+        const float sideZ = directionX * (shot.heavy ? .42f : .3f);
+        const float fade = std::clamp(shot.life / .22f, 0.0f, 1.0f);
+        glLineWidth(shot.heavy ? 4.0f : 2.5f);
+        Line(centerX - sideX, 1.0f, centerZ - sideZ,
+             centerX + sideX, 1.0f, centerZ + sideZ,
+             1.0f, shot.heavy ? .72f : .9f, .52f, fade);
+        if (shot.hit)
+        {
+            const float burst = shot.heavy ? .48f : .32f;
+            Ring(shot.to.x, .09f, shot.to.z, burst * (1.2f - fade * .25f),
+                 1.0f, shot.heavy ? .48f : .78f, .2f, fade);
+            for (int ray = 0; ray < 4; ++ray)
+            {
+                const float angle = Pi * .25f + Pi * .5f * ray;
+                const float inner = .12f;
+                const float outer = burst * (1.0f + .3f * (1.0f - fade));
+                Line(shot.to.x + std::cos(angle) * inner, .95f,
+                     shot.to.z + std::sin(angle) * inner,
+                     shot.to.x + std::cos(angle) * outer, .95f,
+                     shot.to.z + std::sin(angle) * outer,
+                     1.0f, .88f, .48f, fade);
+            }
+        }
+    }
+    glLineWidth(1.0f);
+    if (game.parryFlash > 0 || game.dodgeFlash > 0 || game.hurt > 0)
+    {
+        const bool parried = game.parryFlash > 0;
+        const bool dodged = game.dodgeFlash > 0;
+        const float remaining = parried ? game.parryFlash : dodged ? game.dodgeFlash : game.hurt;
+        const float duration = parried ? .62f : dodged ? .35f : .2f;
+        const float progress = 1.0f - remaining / duration;
+        const float radius = .42f + progress * (parried ? 1.55f : .85f);
+        const float red = parried ? .6f : dodged ? .2f : 1.0f;
+        const float green = parried ? .9f : dodged ? .85f : .18f;
+        const float blue = parried ? 1.0f : dodged ? 1.0f : .12f;
+        Ring(game.player.x, .1f, game.player.z, radius, red, green, blue, 1.0f - progress);
+        if (parried)
+        {
+            for (int ray = 0; ray < 8; ++ray)
+            {
+                const float angle = 2.0f * Pi * ray / 8.0f;
+                Line(game.player.x + std::cos(angle) * .4f, 1.15f,
+                     game.player.z + std::sin(angle) * .4f,
+                     game.player.x + std::cos(angle) * .95f, 1.15f,
+                     game.player.z + std::sin(angle) * .95f,
+                     1.0f, .9f, .45f, 1.0f - progress);
+            }
+        }
+    }
     // Shader-generated fire on camera-facing geometry. No animated texture sheets.
     for (auto p : game.fires)
     {
@@ -576,6 +729,7 @@ void Renderer::Actors(const RpgGame &game)
     }
     glUseProgram(0);
     glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 void Renderer::Minimap(const RpgGame &game)

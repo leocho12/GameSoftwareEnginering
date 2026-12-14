@@ -354,6 +354,12 @@ void RpgGame::UpdateBandits(float dt)
                     enemy.cooldown = 1.2f;
                     enemy.attackStarted = time;
                     const int damage = enemy.appearance == 0 || enemy.appearance == 3 ? 10 : 6;
+                    shots.push_back({enemy.position,
+                                     player,
+                                     .22f,
+                                     true,
+                                     enemy.appearance == 0 || enemy.appearance == 3,
+                                     false});
                     ReceiveCombatHit(damage, &enemy);
                 }
                 continue;

@@ -65,7 +65,8 @@ struct RpgDrop
 struct RpgShot
 {
     WorldPoint from, to;
-    float life = .12f;
+    float life = .22f;
+    bool hit = false, heavy = false, projectile = false;
 };
 
 struct EconomyEvent
@@ -184,6 +185,7 @@ class RpgGame
     int itemsCollected = 0;
     std::vector<BanditGroup> banditGroups;
     float time = 0, attackCooldown = 0, attackStarted = -100, hurt = 0;
+    float parryFlash = 0, dodgeFlash = 0;
     float attackLock = 0, dodgeTimer = 0, dodgeCooldown = 0, parryWindow = 0, comboTimer = 0;
     float dodgeDirectionX = 0, dodgeDirectionZ = 0;
     int comboStep = 0, successfulDodges = 0, successfulParries = 0;

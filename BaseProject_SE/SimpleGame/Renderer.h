@@ -78,6 +78,12 @@ class Renderer
               float b,
               float alpha = 1);
     void Ring(float x, float y, float z, float radius, float r, float g, float b, float alpha = 1);
+    void Telegraph(WorldPoint origin,
+                   WorldPoint target,
+                   float range,
+                   float halfWidth,
+                   float progress,
+                   bool heavy);
     void Panel(float x, float y, float w, float h, float r, float g, float b, float alpha = 1);
     void Text(float x,
               float y,

@@ -659,7 +659,7 @@ void RpgGame::UpdateTown(float dt)
                         --npc.ammo;
                         npc.cooldown = .9f;
                         npc.attackStarted = time;
-                        shots.push_back({Point(npc.position), target, .12f});
+                        shots.push_back({Point(npc.position), target, .22f, true, false, true});
                         found->hp = std::max(0.0f, found->hp - 12);
                         found->robberyProgress = 0;
                         found->decisionTimer = 0;
@@ -715,7 +715,7 @@ void RpgGame::UpdateTown(float dt)
                         npc.attackTelegraph = false;
                         npc.attackStarted = time;
                         npc.cooldown = banditCharge ? 1.25f : .9f;
-                        shots.push_back({Point(npc.position), player, .16f});
+                        shots.push_back({Point(npc.position), player, .22f, true, banditCharge, false});
                         ReceiveCombatHit(banditCharge ? 14 : 4, nullptr, &npc);
                     }
                     break;
@@ -729,7 +729,7 @@ void RpgGame::UpdateTown(float dt)
                     --npc.ammo;
                     npc.attackStarted = time;
                     npc.cooldown = .9f;
-                    shots.push_back({Point(npc.position), target, .12f});
+                    shots.push_back({Point(npc.position), target, .22f, true, false, true});
                     if (npc.playerTarget)
                     {
                         npc.hostile = true;
